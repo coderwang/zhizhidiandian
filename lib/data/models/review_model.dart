@@ -1,0 +1,383 @@
+import 'dart:convert';
+import 'package:material_ui/material_ui.dart';
+import '../../core/theme/app_colors.dart';
+import 'category_model.dart';
+import 'shop_model.dart';
+
+/// 点评态度结论标签
+enum ReviewVerdict {
+  mustBuyAgain(
+    key: 'must_buy_again',
+    label: '无限回购',
+    shortLabel: '回购',
+    bgColor: AppColors.praiseBg,
+    fgColor: AppColors.praiseFg,
+    icon: Icons.favorite_rounded,
+  ),
+  worthTrying(
+    key: 'worth_trying',
+    label: '值得再试',
+    shortLabel: '推荐',
+    bgColor: AppColors.starBg,
+    fgColor: Color(0xFFB5722B),
+    icon: Icons.thumb_up_alt_rounded,
+  ),
+  soSo(
+    key: 'so_so',
+    label: '一般般',
+    shortLabel: '一般',
+    bgColor: AppColors.neutralBg,
+    fgColor: AppColors.neutralFg,
+    icon: Icons.sentiment_neutral_rounded,
+  ),
+  avoid(
+    key: 'avoid',
+    label: '拔草避雷',
+    shortLabel: '避雷',
+    bgColor: AppColors.complaintBg,
+    fgColor: AppColors.complaintFg,
+    icon: Icons.flash_off_rounded,
+  ),
+  wishlist(
+    key: 'wishlist',
+    label: '心愿想去',
+    shortLabel: '想去',
+    bgColor: AppColors.wishlistBg,
+    fgColor: AppColors.wishlistFg,
+    icon: Icons.bookmark_rounded,
+  );
+
+  const ReviewVerdict({
+    required this.key,
+    required this.label,
+    required this.shortLabel,
+    required this.bgColor,
+    required this.fgColor,
+    required this.icon,
+  });
+
+  final String key;
+  final String label;
+  final String shortLabel;
+  final Color bgColor;
+  final Color fgColor;
+  final IconData icon;
+
+  static ReviewVerdict fromKey(String? key) {
+    return ReviewVerdict.values.firstWhere(
+      (v) => v.key == key,
+      orElse: () => ReviewVerdict.worthTrying,
+    );
+  }
+}
+
+class ReviewImageModel {
+  const ReviewImageModel({
+    required this.id,
+    required this.reviewId,
+    required this.relativePath,
+    required this.sortOrder,
+  });
+
+  final String id;
+  final String reviewId;
+  final String relativePath;
+  final int sortOrder;
+
+  Map<String, Object?> toMap() => {
+        'id': id,
+        'review_id': reviewId,
+        'relative_path': relativePath,
+        'sort_order': sortOrder,
+      };
+
+  factory ReviewImageModel.fromMap(Map<String, Object?> map) {
+    return ReviewImageModel(
+      id: map['id'] as String,
+      reviewId: map['review_id'] as String,
+      relativePath: map['relative_path'] as String,
+      sortOrder: (map['sort_order'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class ReviewFollowUpModel {
+  const ReviewFollowUpModel({
+    required this.id,
+    required this.reviewId,
+    required this.content,
+    this.rating,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String reviewId;
+  final String content;
+  final double? rating;
+  final int createdAt;
+
+  Map<String, Object?> toMap() => {
+        'id': id,
+        'review_id': reviewId,
+        'content': content,
+        'rating': rating,
+        'created_at': createdAt,
+      };
+
+  factory ReviewFollowUpModel.fromMap(Map<String, Object?> map) {
+    return ReviewFollowUpModel(
+      id: map['id'] as String,
+      reviewId: map['review_id'] as String,
+      content: map['content'] as String,
+      rating: (map['rating'] as num?)?.toDouble(),
+      createdAt: (map['created_at'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class ReviewModel {
+  const ReviewModel({
+    required this.id,
+    required this.categoryId,
+    required this.shopId,
+    required this.productName,
+    this.price,
+    required this.rating,
+    required this.verdict,
+    this.praises = const [],
+    this.complaints = const [],
+    this.subScores = const {},
+    this.note = '',
+    this.isDraft = false,
+    required this.visitedAt,
+    required this.createdAt,
+    required this.updatedAt,
+    this.category,
+    this.shop,
+    this.images = const [],
+    this.followUps = const [],
+  });
+
+  final String id;
+  final String categoryId;
+  final String shopId;
+  final String productName;
+  final double? price;
+  final double rating;
+  final ReviewVerdict verdict;
+  final List<String> praises;
+  final List<String> complaints;
+  final Map<String, double> subScores;
+  final String note;
+  final bool isDraft;
+  final int visitedAt;
+  final int createdAt;
+  final int updatedAt;
+
+  // 关联对象（查询时装配）
+  final CategoryModel? category;
+  final ShopModel? shop;
+  final List<ReviewImageModel> images;
+  final List<ReviewFollowUpModel> followUps;
+
+  ReviewModel copyWith({
+    String? id,
+    String? categoryId,
+    String? shopId,
+    String? productName,
+    double? price,
+    bool clearPrice = false,
+    double? rating,
+    ReviewVerdict? verdict,
+    List<String>? praises,
+    List<String>? complaints,
+    Map<String, double>? subScores,
+    String? note,
+    bool? isDraft,
+    int? visitedAt,
+    int? createdAt,
+    int? updatedAt,
+    CategoryModel? category,
+    ShopModel? shop,
+    List<ReviewImageModel>? images,
+    List<ReviewFollowUpModel>? followUps,
+  }) {
+    return ReviewModel(
+      id: id ?? this.id,
+      categoryId: categoryId ?? this.categoryId,
+      shopId: shopId ?? this.shopId,
+      productName: productName ?? this.productName,
+      price: clearPrice ? null : (price ?? this.price),
+      rating: rating ?? this.rating,
+      verdict: verdict ?? this.verdict,
+      praises: praises ?? this.praises,
+      complaints: complaints ?? this.complaints,
+      subScores: subScores ?? this.subScores,
+      note: note ?? this.note,
+      isDraft: isDraft ?? this.isDraft,
+      visitedAt: visitedAt ?? this.visitedAt,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      category: category ?? this.category,
+      shop: shop ?? this.shop,
+      images: images ?? this.images,
+      followUps: followUps ?? this.followUps,
+    );
+  }
+
+  Map<String, Object?> toMap() {
+    return {
+      'id': id,
+      'category_id': categoryId,
+      'shop_id': shopId,
+      'product_name': productName,
+      'price': price,
+      'rating': rating,
+      'verdict': verdict.key,
+      'praises_json': jsonEncode(praises),
+      'complaints_json': jsonEncode(complaints),
+      'sub_scores_json': jsonEncode(subScores),
+      'note': note,
+      'is_draft': isDraft ? 1 : 0,
+      'visited_at': visitedAt,
+      'created_at': createdAt,
+      'updated_at': updatedAt,
+    };
+  }
+
+  factory ReviewModel.fromMap(
+    Map<String, Object?> map, {
+    CategoryModel? category,
+    ShopModel? shop,
+    List<ReviewImageModel> images = const [],
+    List<ReviewFollowUpModel> followUps = const [],
+  }) {
+    final praisesRaw = map['praises_json'] as String? ?? '[]';
+    final complaintsRaw = map['complaints_json'] as String? ?? '[]';
+    final subScoresRaw = map['sub_scores_json'] as String? ?? '{}';
+
+    final praisesList = (jsonDecode(praisesRaw) as List<dynamic>)
+        .map((e) => e.toString())
+        .toList();
+    final complaintsList = (jsonDecode(complaintsRaw) as List<dynamic>)
+        .map((e) => e.toString())
+        .toList();
+    final subScoresMap = (jsonDecode(subScoresRaw) as Map<String, dynamic>)
+        .map((k, v) => MapEntry(k, (v as num).toDouble()));
+
+    return ReviewModel(
+      id: map['id'] as String,
+      categoryId: map['category_id'] as String,
+      shopId: map['shop_id'] as String,
+      productName: map['product_name'] as String,
+      price: (map['price'] as num?)?.toDouble(),
+      rating: (map['rating'] as num?)?.toDouble() ?? 4.0,
+      verdict: ReviewVerdict.fromKey(map['verdict'] as String?),
+      praises: praisesList,
+      complaints: complaintsList,
+      subScores: subScoresMap,
+      note: map['note'] as String? ?? '',
+      isDraft: ((map['is_draft'] as num?)?.toInt() ?? 0) == 1,
+      visitedAt: (map['visited_at'] as num?)?.toInt() ?? 0,
+      createdAt: (map['created_at'] as num?)?.toInt() ?? 0,
+      updatedAt: (map['updated_at'] as num?)?.toInt() ?? 0,
+      category: category,
+      shop: shop,
+      images: images,
+      followUps: followUps,
+    );
+  }
+}
+
+enum ReviewSortBy {
+  latest('最新记录'),
+  highestRating('评分最高'),
+  lowestRating('评分最低'),
+  lowestPrice('价格从低到高'),
+  highestPrice('价格从高到低');
+
+  const ReviewSortBy(this.label);
+  final String label;
+}
+
+class ReviewFilter {
+  const ReviewFilter({
+    this.categoryId,
+    this.query = '',
+    this.verdicts = const {},
+    this.minRating,
+    this.maxPrice,
+    this.area = '',
+    this.draftsOnly = false,
+    this.sortBy = ReviewSortBy.latest,
+  });
+
+  final String? categoryId;
+  final String query;
+  final Set<ReviewVerdict> verdicts;
+  final double? minRating;
+  final double? maxPrice;
+  final String area;
+  final bool draftsOnly;
+  final ReviewSortBy sortBy;
+
+  bool get hasAdvancedFilter =>
+      verdicts.isNotEmpty ||
+      minRating != null ||
+      maxPrice != null ||
+      area.trim().isNotEmpty ||
+      draftsOnly ||
+      sortBy != ReviewSortBy.latest;
+
+  ReviewFilter copyWith({
+    String? categoryId,
+    bool clearCategory = false,
+    String? query,
+    Set<ReviewVerdict>? verdicts,
+    double? minRating,
+    bool clearMinRating = false,
+    double? maxPrice,
+    bool clearMaxPrice = false,
+    String? area,
+    bool? draftsOnly,
+    ReviewSortBy? sortBy,
+  }) {
+    return ReviewFilter(
+      categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
+      query: query ?? this.query,
+      verdicts: verdicts ?? this.verdicts,
+      minRating: clearMinRating ? null : (minRating ?? this.minRating),
+      maxPrice: clearMaxPrice ? null : (maxPrice ?? this.maxPrice),
+      area: area ?? this.area,
+      draftsOnly: draftsOnly ?? this.draftsOnly,
+      sortBy: sortBy ?? this.sortBy,
+    );
+  }
+}
+
+class ReviewStats {
+  const ReviewStats({
+    required this.totalPublished,
+    required this.draftCount,
+    required this.totalSpent,
+    required this.averageRating,
+    required this.positiveCount,
+    required this.avoidCount,
+    required this.categoryCounts,
+    required this.verdictCounts,
+    required this.topShops,
+  });
+
+  final int totalPublished;
+  final int draftCount;
+  final double totalSpent;
+  final double averageRating;
+  final int positiveCount;
+  final int avoidCount;
+  final Map<String, int> categoryCounts;
+  final Map<ReviewVerdict, int> verdictCounts;
+  final List<ShopSummary> topShops;
+
+  double get positiveRate =>
+      totalPublished == 0 ? 0 : (positiveCount / totalPublished) * 100;
+}

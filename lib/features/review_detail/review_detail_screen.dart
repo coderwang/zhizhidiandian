@@ -1,0 +1,765 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/utils/formatters.dart';
+import '../../core/widgets/gentle_widgets.dart';
+import '../../data/models/review_model.dart';
+import '../../providers/app_providers.dart';
+import '../review_editor/review_editor_screen.dart';
+import '../shop_detail/shop_detail_screen.dart';
+import 'widgets/share_card_sheet.dart';
+
+class ReviewDetailScreen extends ConsumerStatefulWidget {
+  const ReviewDetailScreen({super.key, required this.reviewId});
+
+  final String reviewId;
+
+  @override
+  ConsumerState<ReviewDetailScreen> createState() => _ReviewDetailScreenState();
+}
+
+class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
+  int _currentImageIdx = 0;
+
+  Future<void> _openEdit(ReviewModel review) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ReviewEditorScreen(existingReview: review),
+      ),
+    );
+  }
+
+  Future<void> _deleteReview(ReviewModel review) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除这条点评？'),
+        content: Text('确定要删除「${review.productName}」吗？删除后无法撤销。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.complaintFg,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('确认删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await ref.read(reviewRepositoryProvider).deleteReview(review.id);
+      ref.read(dataRevisionProvider.notifier).bump();
+      if (mounted) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('点评已删除')),
+        );
+      }
+    }
+  }
+
+  Future<void> _openFollowUpDialog(ReviewModel review) async {
+    final ctrl = TextEditingController();
+    double? nextRating;
+
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            final inset = MediaQuery.of(ctx).viewInsets.bottom;
+            return Container(
+              decoration: const BoxDecoration(
+                color: AppColors.background,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + inset),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.border,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    '写一条追评',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    '二刷之后品质变好还是翻车了？记在时间线里吧。',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: ctrl,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      hintText: '写下这次的新感受...',
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      const Text(
+                        '本次新评分（可选）：',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const Spacer(),
+                      if (nextRating != null)
+                        TextButton(
+                          onPressed: () =>
+                              setModalState(() => nextRating = null),
+                          child: const Text('清除'),
+                        ),
+                    ],
+                  ),
+                  HalfStarRatingPicker(
+                    rating: nextRating ?? review.rating,
+                    starSize: 28,
+                    onChanged: (v) => setModalState(() => nextRating = v),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () async {
+                        if (ctrl.text.trim().isEmpty) return;
+                        await ref.read(reviewRepositoryProvider).addFollowUp(
+                              reviewId: review.id,
+                              content: ctrl.text.trim(),
+                              rating: nextRating,
+                            );
+                        ref.read(dataRevisionProvider.notifier).bump();
+                        if (ctx.mounted) Navigator.of(ctx).pop(true);
+                      },
+                      child: const Text('添加追评'),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    ctrl.dispose();
+    if (saved == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('追评已添加到时间线')),
+      );
+    }
+  }
+
+  void _openShareCard(ReviewModel review) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => ShareCardSheet(review: review),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reviewAsync = ref.watch(reviewDetailProvider(widget.reviewId));
+
+    return reviewAsync.when(
+      data: (review) {
+        if (review == null) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('点评详情')),
+            body: const GentleEmptyState(
+              icon: Icons.search_off_rounded,
+              title: '点评不存在或已被删除',
+              subtitle: '返回首页看看其他记录吧。',
+            ),
+          );
+        }
+
+        final categoryColor = review.category?.color ?? AppColors.primary;
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(review.category?.name ?? '点评详情'),
+            actions: [
+              IconButton(
+                tooltip: '生成分享卡片',
+                icon: const Icon(Icons.ios_share_rounded),
+                onPressed: () => _openShareCard(review),
+              ),
+              IconButton(
+                tooltip: '编辑',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () => _openEdit(review),
+              ),
+              IconButton(
+                tooltip: '删除',
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: AppColors.complaintFg,
+                ),
+                onPressed: () => _deleteReview(review),
+              ),
+            ],
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 40),
+            children: [
+              // 多图轮播
+              if (review.images.isNotEmpty) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: SizedBox(
+                    height: 250,
+                    child: Stack(
+                      children: [
+                        PageView.builder(
+                          itemCount: review.images.length,
+                          onPageChanged: (idx) =>
+                              setState(() => _currentImageIdx = idx),
+                          itemBuilder: (context, index) {
+                            return LocalReviewImage(
+                              relativePath: review.images[index].relativePath,
+                              width: double.infinity,
+                              height: 250,
+                              fit: BoxFit.cover,
+                            );
+                          },
+                        ),
+                        if (review.images.length > 1)
+                          Positioned(
+                            bottom: 10,
+                            right: 12,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.5),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Text(
+                                '${_currentImageIdx + 1} / ${review.images.length}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+
+              // 商品主信息卡
+              GentleSectionCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: categoryColor.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                CategoryIconCatalog.resolve(
+                                  review.category?.iconKey ?? 'star',
+                                ),
+                                size: 14,
+                                color: categoryColor,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                review.category?.name ?? '未分类',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: categoryColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        VerdictBadge(verdict: review.verdict),
+                        if (review.isDraft) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.starBg,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Text(
+                              '草稿',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFFB5722B),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      review.productName,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        StarRatingDisplay(rating: review.rating, size: 20),
+                        const Spacer(),
+                        if (review.price != null)
+                          Text(
+                            AppFormatters.formatPrice(review.price),
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primaryDark,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      '体验日期：${AppFormatters.formatDate(review.visitedAt)}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textHint,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              // 店铺聚合入口卡片
+              if (review.shop != null)
+                InkWell(
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            ShopDetailScreen(shopId: review.shop!.id),
+                      ),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(18),
+                  child: GentleSectionCard(
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: AppColors.primarySoft,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Icon(
+                            Icons.storefront_rounded,
+                            color: AppColors.primaryDark,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                review.shop!.name,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                review.shop!.displayLocation.isEmpty
+                                    ? '点击查看这家店的全部点评'
+                                    : review.shop!.displayLocation,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: AppColors.textHint,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+              // 夸夸亮点
+              if (review.praises.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                GentleSectionCard(
+                  color: AppColors.praiseBg,
+                  borderColor: AppColors.praiseFg.withValues(alpha: 0.16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(
+                            Icons.eco_rounded,
+                            size: 18,
+                            color: AppColors.praiseFg,
+                          ),
+                          SizedBox(width: 6),
+                          Text(
+                            '夸夸亮点',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.praiseFg,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      ...review.praises.map(
+                        (p) => Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                '• ',
+                                style: TextStyle(
+                                  color: AppColors.praiseFg,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  p,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    color: AppColors.praiseFg,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              // 小小吐槽
+              if (review.complaints.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                GentleSectionCard(
+                  color: AppColors.complaintBg,
+                  borderColor: AppColors.complaintFg.withValues(alpha: 0.16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(
+                            Icons.cloud_outlined,
+                            size: 18,
+                            color: AppColors.complaintFg,
+                          ),
+                          SizedBox(width: 6),
+                          Text(
+                            '小小吐槽',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.complaintFg,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      ...review.complaints.map(
+                        (c) => Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                '• ',
+                                style: TextStyle(
+                                  color: AppColors.complaintFg,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  c,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    color: AppColors.complaintFg,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              // 分项子维度评分
+              if (review.subScores.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                GentleSectionCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        '分项维度评分',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      ...review.subScores.entries.map((entry) {
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 72,
+                                child: Text(
+                                  entry.key,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: LinearProgressIndicator(
+                                    value: (entry.value / 5.0).clamp(0, 1),
+                                    minHeight: 8,
+                                    backgroundColor: AppColors.surfaceSoft,
+                                    valueColor: AlwaysStoppedAnimation(
+                                      categoryColor,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              SizedBox(
+                                width: 32,
+                                child: Text(
+                                  entry.value.toStringAsFixed(1),
+                                  textAlign: TextAlign.end,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+              ],
+
+              // 自由随笔
+              if (review.note.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                GentleSectionCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        '随笔备注',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        review.note,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          height: 1.6,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              // 追评时间线
+              const SizedBox(height: 12),
+              GentleSectionCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          '追评时间线 (${review.followUps.length})',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: () => _openFollowUpDialog(review),
+                          icon: const Icon(Icons.add_comment_outlined, size: 16),
+                          label: const Text('写追评'),
+                        ),
+                      ],
+                    ),
+                    if (review.followUps.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 4),
+                        child: Text(
+                          '隔一段时间再次体验，可以在这里补充口碑变化。',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textHint,
+                          ),
+                        ),
+                      )
+                    else
+                      ...review.followUps.map((fu) {
+                        return Container(
+                          margin: const EdgeInsets.only(top: 10),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceSoft,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Text(
+                                    AppFormatters.formatDate(fu.createdAt),
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: AppColors.textHint,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  if (fu.rating != null)
+                                    StarRatingDisplay(
+                                      rating: fu.rating!,
+                                      size: 13,
+                                    ),
+                                  const Spacer(),
+                                  InkWell(
+                                    onTap: () async {
+                                      await ref
+                                          .read(reviewRepositoryProvider)
+                                          .deleteFollowUp(fu.id);
+                                      ref
+                                          .read(dataRevisionProvider.notifier)
+                                          .bump();
+                                    },
+                                    child: const Icon(
+                                      Icons.close_rounded,
+                                      size: 16,
+                                      color: AppColors.textHint,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                fu.content,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  height: 1.5,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+      loading: () => const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      ),
+      error: (err, _) => Scaffold(
+        appBar: AppBar(title: const Text('点评详情')),
+        body: Center(child: Text('加载失败：$err')),
+      ),
+    );
+  }
+}

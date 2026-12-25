@@ -1,0 +1,341 @@
+import 'dart:io';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../data/models/review_model.dart';
+import '../../providers/app_providers.dart';
+import '../theme/app_colors.dart';
+
+/// 温柔风格圆角卡片容器
+class GentleSectionCard extends StatelessWidget {
+  const GentleSectionCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.color = AppColors.surface,
+    this.borderColor = AppColors.border,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final Color color;
+  final Color borderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: color,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: borderColor, width: 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: padding,
+        child: child,
+      ),
+    );
+  }
+}
+
+/// 态度结论软胶囊标签
+class VerdictBadge extends StatelessWidget {
+  const VerdictBadge({
+    super.key,
+    required this.verdict,
+    this.compact = false,
+  });
+
+  final ReviewVerdict verdict;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : 10,
+        vertical: compact ? 3 : 5,
+      ),
+      decoration: BoxDecoration(
+        color: verdict.bgColor,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            verdict.icon,
+            size: compact ? 12 : 14,
+            color: verdict.fgColor,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            compact ? verdict.shortLabel : verdict.label,
+            style: TextStyle(
+              color: verdict.fgColor,
+              fontSize: compact ? 11 : 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 展示型星级评分条（支持 0.5 星）
+class StarRatingDisplay extends StatelessWidget {
+  const StarRatingDisplay({
+    super.key,
+    required this.rating,
+    this.size = 15,
+    this.showNumber = true,
+  });
+
+  final double rating;
+  final double size;
+  final bool showNumber;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ...List.generate(5, (index) {
+          final starValue = index + 1;
+          IconData icon;
+          if (rating >= starValue) {
+            icon = Icons.star_rounded;
+          } else if (rating >= starValue - 0.5) {
+            icon = Icons.star_half_rounded;
+          } else {
+            icon = Icons.star_outline_rounded;
+          }
+          return Icon(
+            icon,
+            size: size,
+            color: AppColors.star,
+          );
+        }),
+        if (showNumber) ...[
+          const SizedBox(width: 4),
+          Text(
+            rating.toStringAsFixed(1),
+            style: TextStyle(
+              fontSize: size * 0.85,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// 交互式 0.5 分精细打分条（带轻震动反馈）
+class HalfStarRatingPicker extends StatelessWidget {
+  const HalfStarRatingPicker({
+    super.key,
+    required this.rating,
+    required this.onChanged,
+    this.starSize = 34,
+  });
+
+  final double rating;
+  final ValueChanged<double> onChanged;
+  final double starSize;
+
+  void _updateFromLocalX(double dx, double totalWidth) {
+    final ratio = (dx / totalWidth).clamp(0.0, 1.0);
+    final raw = (ratio * 10).ceil() / 2.0;
+    final clamped = raw.clamp(0.5, 5.0);
+    if (clamped != rating) {
+      HapticFeedback.selectionClick();
+      onChanged(clamped);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final totalWidth = starSize * 5 + 16;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (details) =>
+              _updateFromLocalX(details.localPosition.dx, totalWidth),
+          onHorizontalDragUpdate: (details) =>
+              _updateFromLocalX(details.localPosition.dx, totalWidth),
+          child: SizedBox(
+            width: totalWidth,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: List.generate(5, (index) {
+                final starIndex = index + 1;
+                IconData icon;
+                if (rating >= starIndex) {
+                  icon = Icons.star_rounded;
+                } else if (rating >= starIndex - 0.5) {
+                  icon = Icons.star_half_rounded;
+                } else {
+                  icon = Icons.star_outline_rounded;
+                }
+                return Icon(
+                  icon,
+                  size: starSize,
+                  color: AppColors.star,
+                );
+              }),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppColors.starBg,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(
+            '${rating.toStringAsFixed(1)} 分',
+            style: const TextStyle(
+              color: Color(0xFFB5722B),
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 本地相对路径图片展示组件
+class LocalReviewImage extends ConsumerWidget {
+  const LocalReviewImage({
+    super.key,
+    required this.relativePath,
+    this.fit = BoxFit.cover,
+    this.width,
+    this.height,
+    this.borderRadius = BorderRadius.zero,
+  });
+
+  final String relativePath;
+  final BoxFit fit;
+  final double? width;
+  final double? height;
+  final BorderRadius borderRadius;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final storage = ref.watch(mediaStorageProvider);
+    return FutureBuilder<File>(
+      future: storage.resolveFile(relativePath),
+      builder: (context, snapshot) {
+        final file = snapshot.data;
+        if (file != null && file.existsSync()) {
+          return ClipRRect(
+            borderRadius: borderRadius,
+            child: Image.file(
+              file,
+              width: width,
+              height: height,
+              fit: fit,
+              errorBuilder: (_, _, _) => _placeholder(),
+            ),
+          );
+        }
+        return _placeholder();
+      },
+    );
+  }
+
+  Widget _placeholder() {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: AppColors.surfaceSoft,
+        borderRadius: borderRadius,
+      ),
+      alignment: Alignment.center,
+      child: const Icon(
+        Icons.photo_outlined,
+        color: AppColors.textHint,
+        size: 28,
+      ),
+    );
+  }
+}
+
+/// 温柔空状态组件
+class GentleEmptyState extends StatelessWidget {
+  const GentleEmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                color: AppColors.primarySoft,
+                borderRadius: BorderRadius.circular(26),
+              ),
+              child: Icon(icon, size: 36, color: AppColors.primaryDark),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              subtitle,
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.5,
+                color: AppColors.textSecondary,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: onAction,
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: Text(actionLabel!),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

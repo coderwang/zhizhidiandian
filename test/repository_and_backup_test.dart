@@ -1,0 +1,233 @@
+import 'dart:io';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_common_ffi.dart';
+import 'package:zhizhidiandian/core/database/app_database.dart';
+import 'package:zhizhidiandian/core/utils/backup_service.dart';
+import 'package:zhizhidiandian/core/utils/media_storage_service.dart';
+import 'package:zhizhidiandian/data/models/review_model.dart';
+import 'package:zhizhidiandian/data/repositories/review_repository.dart';
+
+void main() {
+  sqfliteFfiInit();
+
+  group('ReviewRepository & BackupService', () {
+    late Database db;
+    late ReviewRepository repo;
+    late Directory tempDir;
+
+    setUp(() async {
+      db = await AppDatabase.openAtPath(
+        inMemoryDatabasePath,
+        factory: databaseFactoryFfi,
+      );
+      repo = ReviewRepository(db);
+      tempDir = await Directory.systemTemp.createTemp('zzdd_test_');
+    });
+
+    tearDown(() async {
+      await db.close();
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    test('seeds 5 default categories and supports CRUD + safe deletion migration',
+        () async {
+      final defaults = await repo.getCategories();
+      expect(defaults.length, 5);
+      expect(defaults.first.name, '美食探店');
+
+      final custom = await repo.saveCategory(
+        name: '私藏烘焙',
+        iconKey: 'bakery',
+        colorValue: 0xFFE59B78,
+        subDimensions: ['酥脆度', '黄油香气', '甜度'],
+      );
+      expect(custom.name, '私藏烘焙');
+      expect(custom.subDimensions, ['酥脆度', '黄油香气', '甜度']);
+
+      final review = await repo.saveReview(
+        categoryId: custom.id,
+        shopName: '云朵面包房',
+        shopArea: '静安寺',
+        productName: '海盐碱水结',
+        price: 16,
+        rating: 4.5,
+        verdict: ReviewVerdict.mustBuyAgain,
+      );
+
+      // 删除自定义分类并迁移点评到默认分类
+      await repo.deleteCategory(
+        custom.id,
+        fallbackCategoryId: defaults.first.id,
+      );
+
+      final migrated = await repo.getReviewById(review.id);
+      expect(migrated, isNotNull);
+      expect(migrated!.categoryId, defaults.first.id);
+    });
+
+    test('reuses same shop across reviews and filters across all dimensions',
+        () async {
+      final cats = await repo.getCategories();
+      final cafeId = cats.firstWhere((c) => c.name == '咖啡茶饮').id;
+
+      final r1 = await repo.saveReview(
+        categoryId: cafeId,
+        shopName: '清风咖啡馆',
+        shopArea: '三里屯',
+        shopAddress: '工体北路 8 号',
+        productName: '桂花燕麦拿铁',
+        price: 34,
+        rating: 4.5,
+        verdict: ReviewVerdict.mustBuyAgain,
+        praises: ['桂花香很自然', '燕麦奶顺滑'],
+        complaints: ['冰块略多'],
+        subScores: {'香气': 5.0, '口感': 4.5},
+        note: '少冰三分糖最佳',
+      );
+
+      final r2 = await repo.saveReview(
+        categoryId: cafeId,
+        shopName: '清风咖啡馆',
+        productName: '抹茶巴斯克',
+        price: 42,
+        rating: 2.0,
+        verdict: ReviewVerdict.avoid,
+        complaints: ['偏甜腻'],
+      );
+
+      // 同一店铺复用
+      expect(r1.shopId, r2.shopId);
+      final shopReviews = await repo.getReviews(shopId: r1.shopId);
+      expect(shopReviews.length, 2);
+
+      // 草稿不出现在默认列表中
+      await repo.saveReview(
+        categoryId: cafeId,
+        shopName: '清风咖啡馆',
+        productName: '手冲耶加雪菲',
+        rating: 4.0,
+        verdict: ReviewVerdict.worthTrying,
+        isDraft: true,
+      );
+      expect(await repo.getDraftCount(), 1);
+      final published = await repo.getReviews();
+      expect(published.length, 2);
+
+      // 关键词搜索赞美内容
+      final searchPraise = await repo.getReviews(
+        filter: const ReviewFilter(query: '桂花香'),
+      );
+      expect(searchPraise.length, 1);
+      expect(searchPraise.first.id, r1.id);
+
+      // 价格上限 + 最低分筛选
+      final budgetFilter = await repo.getReviews(
+        filter: const ReviewFilter(minRating: 4.0, maxPrice: 35, area: '三里屯'),
+      );
+      expect(budgetFilter.length, 1);
+      expect(budgetFilter.first.productName, '桂花燕麦拿铁');
+
+      // 追评时间线
+      final fu = await repo.addFollowUp(
+        reviewId: r1.id,
+        content: '二刷依然很稳，换成热饮更香',
+        rating: 5.0,
+      );
+      final updatedR1 = await repo.getReviewById(r1.id);
+      expect(updatedR1!.followUps.length, 1);
+      expect(updatedR1.followUps.first.id, fu.id);
+
+      // 帮我选排除避雷项
+      final picked = await repo.pickRandomReview(
+        categoryId: cafeId,
+        minRating: 1.0,
+        excludeAvoid: true,
+      );
+      expect(picked, isNotNull);
+      expect(picked!.id, r1.id);
+
+      // 统计结果准确
+      final stats = await repo.getStats();
+      expect(stats.totalPublished, 2);
+      expect(stats.draftCount, 1);
+      expect(stats.totalSpent, 76);
+      expect(stats.avoidCount, 1);
+      expect(stats.topShops.first.shop.name, '清风咖啡馆');
+    });
+
+    test('exports and restores full ZIP backup including local images and cleans orphans',
+        () async {
+      final media1 = MediaStorageService(
+        rootDirOverride: Directory(p.join(tempDir.path, 'app1')),
+      );
+      final srcImage = File(p.join(tempDir.path, 'sample.jpg'));
+      await srcImage.writeAsBytes([1, 2, 3, 4, 5, 6, 7, 8]);
+
+      final savedRelPath = await media1.saveCompressedImage(srcImage.path);
+      final orphanRelPath = await media1.saveCompressedImage(srcImage.path);
+
+      final cats = await repo.getCategories();
+      await repo.saveReview(
+        categoryId: cats.first.id,
+        shopName: '山野茶社',
+        shopArea: '西湖',
+        productName: '龙井冷萃',
+        price: 28,
+        rating: 5.0,
+        verdict: ReviewVerdict.mustBuyAgain,
+        praises: ['清香回甘'],
+        imageRelativePaths: [savedRelPath],
+      );
+
+      // 清理孤儿图片
+      final refs = await repo.getAllReferencedImagePaths();
+      final removed = await media1.cleanOrphanImages(refs);
+      expect(removed, 1);
+      expect(await (await media1.resolveFile(orphanRelPath)).exists(), isFalse);
+      expect(await (await media1.resolveFile(savedRelPath)).exists(), isTrue);
+
+      // 导出 ZIP
+      final backupService1 = BackupService(
+        repository: repo,
+        mediaStorage: media1,
+      );
+      final zipFile = await backupService1.createBackupZip(outputDir: tempDir);
+      expect(await zipFile.exists(), isTrue);
+
+      // 导入到全新数据库与新目录
+      final db2 = await AppDatabase.openAtPath(
+        inMemoryDatabasePath,
+        factory: databaseFactoryFfi,
+        seedDefaults: false,
+      );
+      final repo2 = ReviewRepository(db2);
+      final media2 = MediaStorageService(
+        rootDirOverride: Directory(p.join(tempDir.path, 'app2')),
+      );
+      final backupService2 = BackupService(
+        repository: repo2,
+        mediaStorage: media2,
+      );
+
+      final result = await backupService2.importBackupZip(zipFile);
+      expect(result.categoriesCount, 5);
+      expect(result.shopsCount, 1);
+      expect(result.reviewsCount, 1);
+      expect(result.imagesCount, 1);
+
+      final restoredReviews = await repo2.getReviews();
+      expect(restoredReviews.length, 1);
+      expect(restoredReviews.first.productName, '龙井冷萃');
+      expect(restoredReviews.first.images.length, 1);
+      final restoredImgFile = await media2.resolveFile(
+        restoredReviews.first.images.first.relativePath,
+      );
+      expect(await restoredImgFile.exists(), isTrue);
+
+      await db2.close();
+    });
+  });
+}

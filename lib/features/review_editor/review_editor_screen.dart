@@ -1,0 +1,1070 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/utils/formatters.dart';
+import '../../core/widgets/gentle_widgets.dart';
+import '../../data/models/category_model.dart';
+import '../../data/models/review_model.dart';
+import '../../data/models/shop_model.dart';
+import '../../providers/app_providers.dart';
+
+class ReviewEditorScreen extends ConsumerStatefulWidget {
+  const ReviewEditorScreen({
+    super.key,
+    this.existingReview,
+    this.initialCategoryId,
+    this.initialShop,
+  });
+
+  final ReviewModel? existingReview;
+  final String? initialCategoryId;
+  final ShopModel? initialShop;
+
+  @override
+  ConsumerState<ReviewEditorScreen> createState() => _ReviewEditorScreenState();
+}
+
+class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
+  final _productCtrl = TextEditingController();
+  final _shopNameCtrl = TextEditingController();
+  final _shopAreaCtrl = TextEditingController();
+  final _shopAddressCtrl = TextEditingController();
+  final _priceCtrl = TextEditingController();
+  final _noteCtrl = TextEditingController();
+  final _praiseInputCtrl = TextEditingController();
+  final _complaintInputCtrl = TextEditingController();
+
+  final _imagePicker = ImagePicker();
+
+  String? _selectedCategoryId;
+  String? _linkedShopId;
+  double _rating = 4.0;
+  ReviewVerdict _verdict = ReviewVerdict.worthTrying;
+  DateTime _visitedAt = DateTime.now();
+  List<String> _imagePaths = [];
+  List<String> _praises = [];
+  List<String> _complaints = [];
+  Map<String, double> _subScores = {};
+
+  bool _showDetails = true;
+  bool _saving = false;
+  bool _pickingImage = false;
+
+  static const _quickPraises = [
+    '用料扎实',
+    '无限回购',
+    '颜值很高',
+    '香气迷人',
+    '性价比高',
+    '服务温柔',
+    '口感惊艳',
+  ];
+
+  static const _quickComplaints = [
+    '有点偏甜',
+    '价格偏高',
+    '排队太久',
+    '分量偏少',
+    '不如预期',
+    '略显油腻',
+    '出品不稳',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existingReview;
+    if (existing != null) {
+      _selectedCategoryId = existing.categoryId;
+      _linkedShopId = existing.shopId;
+      _productCtrl.text = existing.productName;
+      _shopNameCtrl.text = existing.shop?.name ?? '';
+      _shopAreaCtrl.text = existing.shop?.area ?? '';
+      _shopAddressCtrl.text = existing.shop?.address ?? '';
+      if (existing.price != null) {
+        _priceCtrl.text = existing.price == existing.price!.roundToDouble()
+            ? existing.price!.toInt().toString()
+            : existing.price!.toStringAsFixed(2);
+      }
+      _rating = existing.rating;
+      _verdict = existing.verdict;
+      _visitedAt = DateTime.fromMillisecondsSinceEpoch(existing.visitedAt);
+      _imagePaths = existing.images.map((e) => e.relativePath).toList();
+      _praises = [...existing.praises];
+      _complaints = [...existing.complaints];
+      _subScores = {...existing.subScores};
+      _noteCtrl.text = existing.note;
+    } else {
+      _selectedCategoryId = widget.initialCategoryId;
+      if (widget.initialShop != null) {
+        _linkedShopId = widget.initialShop!.id;
+        _shopNameCtrl.text = widget.initialShop!.name;
+        _shopAreaCtrl.text = widget.initialShop!.area;
+        _shopAddressCtrl.text = widget.initialShop!.address;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _productCtrl.dispose();
+    _shopNameCtrl.dispose();
+    _shopAreaCtrl.dispose();
+    _shopAddressCtrl.dispose();
+    _priceCtrl.dispose();
+    _noteCtrl.dispose();
+    _praiseInputCtrl.dispose();
+    _complaintInputCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickImages(ImageSource source) async {
+    if (_pickingImage) return;
+    setState(() => _pickingImage = true);
+    try {
+      final storage = ref.read(mediaStorageProvider);
+      if (source == ImageSource.gallery) {
+        final picked = await _imagePicker.pickMultiImage(imageQuality: 90);
+        for (final xFile in picked) {
+          final relPath = await storage.saveCompressedImage(xFile.path);
+          if (mounted) {
+            setState(() => _imagePaths.add(relPath));
+          }
+        }
+      } else {
+        final xFile = await _imagePicker.pickImage(
+          source: ImageSource.camera,
+          imageQuality: 90,
+        );
+        if (xFile != null) {
+          final relPath = await storage.saveCompressedImage(xFile.path);
+          if (mounted) {
+            setState(() => _imagePaths.add(relPath));
+          }
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('选择图片失败：$e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _pickingImage = false);
+    }
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _visitedAt,
+      firstDate: DateTime(2015),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (picked != null) {
+      setState(() => _visitedAt = picked);
+    }
+  }
+
+  void _addTag(List<String> target, TextEditingController ctrl) {
+    final text = ctrl.text.trim();
+    if (text.isEmpty) return;
+    if (!target.contains(text)) {
+      setState(() => target.add(text));
+    }
+    ctrl.clear();
+  }
+
+  void _toggleQuickTag(List<String> target, String tag) {
+    setState(() {
+      if (target.contains(tag)) {
+        target.remove(tag);
+      } else {
+        target.add(tag);
+      }
+    });
+  }
+
+  Future<void> _save({required bool asDraft}) async {
+    final productName = _productCtrl.text.trim();
+    final shopName = _shopNameCtrl.text.trim();
+
+    if (productName.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先填写具体商品或项目名称')),
+      );
+      return;
+    }
+
+    final categories = ref.read(categoriesProvider).asData?.value ?? [];
+    final categoryId = _selectedCategoryId ??
+        (categories.isNotEmpty ? categories.first.id : null);
+    if (categoryId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先创建一个分类')),
+      );
+      return;
+    }
+
+    setState(() => _saving = true);
+    try {
+      final parsedPrice = _priceCtrl.text.trim().isEmpty
+          ? null
+          : double.tryParse(_priceCtrl.text.trim());
+
+      // 只保存当前分类包含或已填写的子维度评分
+      final activeCat = categories.where((c) => c.id == categoryId).firstOrNull;
+      final cleanSubScores = <String, double>{};
+      if (activeCat != null) {
+        for (final dim in activeCat.subDimensions) {
+          if (_subScores.containsKey(dim)) {
+            cleanSubScores[dim] = _subScores[dim]!;
+          }
+        }
+      }
+      // 保留已有自定义子维度
+      for (final entry in _subScores.entries) {
+        cleanSubScores.putIfAbsent(entry.key, () => entry.value);
+      }
+
+      await ref.read(reviewRepositoryProvider).saveReview(
+            id: widget.existingReview?.id,
+            categoryId: categoryId,
+            shopName: shopName.isEmpty ? '未命名店铺' : shopName,
+            shopArea: _shopAreaCtrl.text.trim(),
+            shopAddress: _shopAddressCtrl.text.trim(),
+            existingShopId: _linkedShopId,
+            productName: productName,
+            price: parsedPrice,
+            rating: _rating,
+            verdict: _verdict,
+            praises: _praises,
+            complaints: _complaints,
+            subScores: cleanSubScores,
+            note: _noteCtrl.text.trim(),
+            isDraft: asDraft,
+            visitedAt: _visitedAt,
+            imageRelativePaths: _imagePaths,
+          );
+
+      ref.read(dataRevisionProvider.notifier).bump();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(asDraft ? '已保存到草稿箱' : '点评已记录到本地')),
+        );
+        Navigator.of(context).pop(true);
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final categories = ref.watch(categoriesProvider).asData?.value ?? [];
+    final shops = ref.watch(shopsProvider).asData?.value ?? [];
+    final areas = ref.watch(distinctAreasProvider).asData?.value ?? [];
+
+    if (_selectedCategoryId == null && categories.isNotEmpty) {
+      _selectedCategoryId = categories.first.id;
+    }
+
+    final activeCategory = categories
+        .where((c) => c.id == _selectedCategoryId)
+        .firstOrNull;
+
+    final shopQuery = _shopNameCtrl.text.trim().toLowerCase();
+    final matchedShops = shopQuery.isEmpty
+        ? const <ShopModel>[]
+        : shops
+            .where((s) =>
+                s.name.toLowerCase().contains(shopQuery) &&
+                s.name.toLowerCase() != shopQuery)
+            .take(4)
+            .toList();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.existingReview == null ? '写一条新点评' : '编辑点评'),
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => _save(asDraft: true),
+            child: const Text('存草稿'),
+          ),
+          const SizedBox(width: 6),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
+        children: [
+          // 1. 核心速记区
+          GentleSectionCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const _SectionHeading(
+                  icon: Icons.auto_awesome_rounded,
+                  title: '核心记录',
+                  subtitle: '必填很少，随手 10 秒就能记完',
+                ),
+                const SizedBox(height: 12),
+
+                // 分类选择
+                if (categories.isNotEmpty) ...[
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: categories.map((CategoryModel cat) {
+                      final selected = cat.id == _selectedCategoryId;
+                      return ChoiceChip(
+                        avatar: Icon(
+                          CategoryIconCatalog.resolve(cat.iconKey),
+                          size: 16,
+                          color: selected ? cat.color : AppColors.textSecondary,
+                        ),
+                        label: Text(cat.name),
+                        selected: selected,
+                        selectedColor: cat.color.withValues(alpha: 0.18),
+                        side: BorderSide(
+                          color: selected ? cat.color : AppColors.border,
+                        ),
+                        onSelected: (_) =>
+                            setState(() => _selectedCategoryId = cat.id),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+
+                // 具体商品
+                TextField(
+                  controller: _productCtrl,
+                  decoration: const InputDecoration(
+                    labelText: '具体商品 / 体验项目 *',
+                    hintText: '例如：桂花燕麦拿铁、草莓千层、云感防晒霜',
+                    prefixIcon: Icon(Icons.local_offer_outlined, size: 20),
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                // 店铺名称 + 联想
+                TextField(
+                  controller: _shopNameCtrl,
+                  onChanged: (_) {
+                    _linkedShopId = null;
+                    setState(() {});
+                  },
+                  decoration: const InputDecoration(
+                    labelText: '店铺 / 品牌名称',
+                    hintText: '输入已有店铺会自动联想并带出位置',
+                    prefixIcon: Icon(Icons.storefront_outlined, size: 20),
+                  ),
+                ),
+                if (matchedShops.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Material(
+                      color: AppColors.surfaceSoft,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: const BorderSide(color: AppColors.border),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Column(
+                        children: matchedShops.map((shop) {
+                          return ListTile(
+                            dense: true,
+                            leading: const Icon(
+                              Icons.history_rounded,
+                              size: 18,
+                              color: AppColors.primaryDark,
+                            ),
+                            title: Text(
+                              shop.name,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: shop.displayLocation.isEmpty
+                                ? null
+                                : Text(
+                                    shop.displayLocation,
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                            onTap: () {
+                              setState(() {
+                                _linkedShopId = shop.id;
+                                _shopNameCtrl.text = shop.name;
+                                if (shop.area.isNotEmpty) {
+                                  _shopAreaCtrl.text = shop.area;
+                                }
+                                if (shop.address.isNotEmpty) {
+                                  _shopAddressCtrl.text = shop.address;
+                                }
+                              });
+                            },
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 16),
+
+                // 综合评分（0.5 星步进）
+                const Text(
+                  '综合评分（可左右滑动或点击选择 0.5 星）',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                HalfStarRatingPicker(
+                  rating: _rating,
+                  onChanged: (val) => setState(() => _rating = val),
+                ),
+                const SizedBox(height: 16),
+
+                // 态度结论标签
+                const Text(
+                  '一句话态度',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: ReviewVerdict.values.map((v) {
+                    final selected = _verdict == v;
+                    return ChoiceChip(
+                      avatar: Icon(v.icon, size: 15, color: v.fgColor),
+                      label: Text(v.label),
+                      selected: selected,
+                      selectedColor: v.bgColor,
+                      side: BorderSide(
+                        color: selected ? v.fgColor : AppColors.border,
+                      ),
+                      onSelected: (_) => setState(() => _verdict = v),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 14),
+
+          // 2. 展开/折叠丰富信息区开关
+          InkWell(
+            onTap: () => setState(() => _showDetails = !_showDetails),
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+              child: Row(
+                children: [
+                  Text(
+                    _showDetails ? '收起详细维度（可选）' : '展开详细维度（图片、价格、夸夸、吐槽、子评分）',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primaryDark,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    _showDetails
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    color: AppColors.primaryDark,
+                    size: 20,
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          if (_showDetails) ...[
+            const SizedBox(height: 8),
+
+            // 3. 图片与价格/位置信息
+            GentleSectionCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _SectionHeading(
+                    icon: Icons.photo_camera_outlined,
+                    title: '商品信息与地点',
+                    subtitle: '照片自动压缩后纯本地保存',
+                  ),
+                  const SizedBox(height: 12),
+
+                  // 图片列表与添加按钮
+                  SizedBox(
+                    height: 92,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        ..._imagePaths.asMap().entries.map((entry) {
+                          final idx = entry.key;
+                          final relPath = entry.value;
+                          return Container(
+                            margin: const EdgeInsets.only(right: 10),
+                            child: Stack(
+                              children: [
+                                LocalReviewImage(
+                                  relativePath: relPath,
+                                  width: 90,
+                                  height: 90,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                Positioned(
+                                  top: 4,
+                                  right: 4,
+                                  child: GestureDetector(
+                                    onTap: () => setState(
+                                      () => _imagePaths.removeAt(idx),
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(3),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withValues(alpha: 0.55),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(
+                                        Icons.close_rounded,
+                                        size: 14,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                        _AddPhotoTile(
+                          icon: Icons.photo_library_outlined,
+                          label: '相册',
+                          loading: _pickingImage,
+                          onTap: () => _pickImages(ImageSource.gallery),
+                        ),
+                        const SizedBox(width: 8),
+                        _AddPhotoTile(
+                          icon: Icons.camera_alt_outlined,
+                          label: '拍照',
+                          loading: _pickingImage,
+                          onTap: () => _pickImages(ImageSource.camera),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _priceCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: '商品价格',
+                            hintText: '0.00',
+                            prefixText: '¥ ',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: InkWell(
+                          onTap: _pickDate,
+                          borderRadius: BorderRadius.circular(14),
+                          child: InputDecorator(
+                            decoration: const InputDecoration(
+                              labelText: '体验日期',
+                              prefixIcon: Icon(
+                                Icons.calendar_today_rounded,
+                                size: 18,
+                              ),
+                            ),
+                            child: Text(
+                              AppFormatters.formatDate(
+                                _visitedAt.millisecondsSinceEpoch,
+                              ),
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: TextField(
+                          controller: _shopAreaCtrl,
+                          decoration: const InputDecoration(
+                            labelText: '城市 / 商圈',
+                            hintText: '如：静安寺',
+                            prefixIcon: Icon(Icons.location_city_rounded, size: 18),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 3,
+                        child: TextField(
+                          controller: _shopAddressCtrl,
+                          decoration: const InputDecoration(
+                            labelText: '店铺位置 / 地址',
+                            hintText: '纯文本记录，零流量零费用',
+                            prefixIcon: Icon(Icons.place_outlined, size: 18),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (areas.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: areas.take(6).map((area) {
+                        return ActionChip(
+                          label: Text(area, style: const TextStyle(fontSize: 11)),
+                          onPressed: () =>
+                              setState(() => _shopAreaCtrl.text = area),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            // 4. 对商品的赞美（浅嫩绿温柔卡片）
+            GentleSectionCard(
+              color: AppColors.praiseBg.withValues(alpha: 0.55),
+              borderColor: AppColors.praiseFg.withValues(alpha: 0.18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _SectionHeading(
+                    icon: Icons.eco_rounded,
+                    iconColor: AppColors.praiseFg,
+                    title: '夸夸亮点',
+                    subtitle: '记下让你心动的小细节',
+                  ),
+                  const SizedBox(height: 10),
+                  if (_praises.isNotEmpty) ...[
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _praises.map((p) {
+                        return InputChip(
+                          backgroundColor: Colors.white,
+                          side: BorderSide(
+                            color: AppColors.praiseFg.withValues(alpha: 0.3),
+                          ),
+                          label: Text(
+                            p,
+                            style: const TextStyle(color: AppColors.praiseFg),
+                          ),
+                          deleteIconColor: AppColors.praiseFg,
+                          onDeleted: () => setState(() => _praises.remove(p)),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _praiseInputCtrl,
+                          onSubmitted: (_) =>
+                              _addTag(_praises, _praiseInputCtrl),
+                          decoration: const InputDecoration(
+                            fillColor: Colors.white,
+                            hintText: '写一条赞美，回车或点添加...',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.praiseFg,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                        ),
+                        onPressed: () => _addTag(_praises, _praiseInputCtrl),
+                        child: const Text('添加'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: _quickPraises.map((tag) {
+                      final added = _praises.contains(tag);
+                      return ActionChip(
+                        backgroundColor:
+                            added ? AppColors.praiseBg : Colors.white,
+                        side: BorderSide(
+                          color: added
+                              ? AppColors.praiseFg
+                              : AppColors.praiseFg.withValues(alpha: 0.2),
+                        ),
+                        label: Text(
+                          added ? '✓ $tag' : '+ $tag',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.praiseFg,
+                          ),
+                        ),
+                        onPressed: () => _toggleQuickTag(_praises, tag),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            // 5. 对商品的吐槽（浅珊瑚粉温柔卡片）
+            GentleSectionCard(
+              color: AppColors.complaintBg.withValues(alpha: 0.65),
+              borderColor: AppColors.complaintFg.withValues(alpha: 0.18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _SectionHeading(
+                    icon: Icons.cloud_outlined,
+                    iconColor: AppColors.complaintFg,
+                    title: '小小吐槽',
+                    subtitle: '诚实记录槽点，下次绝不踩雷',
+                  ),
+                  const SizedBox(height: 10),
+                  if (_complaints.isNotEmpty) ...[
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _complaints.map((c) {
+                        return InputChip(
+                          backgroundColor: Colors.white,
+                          side: BorderSide(
+                            color: AppColors.complaintFg.withValues(alpha: 0.3),
+                          ),
+                          label: Text(
+                            c,
+                            style:
+                                const TextStyle(color: AppColors.complaintFg),
+                          ),
+                          deleteIconColor: AppColors.complaintFg,
+                          onDeleted: () =>
+                              setState(() => _complaints.remove(c)),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _complaintInputCtrl,
+                          onSubmitted: (_) =>
+                              _addTag(_complaints, _complaintInputCtrl),
+                          decoration: const InputDecoration(
+                            fillColor: Colors.white,
+                            hintText: '写一条吐槽，回车或点添加...',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.complaintFg,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                        ),
+                        onPressed: () =>
+                            _addTag(_complaints, _complaintInputCtrl),
+                        child: const Text('添加'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: _quickComplaints.map((tag) {
+                      final added = _complaints.contains(tag);
+                      return ActionChip(
+                        backgroundColor:
+                            added ? AppColors.complaintBg : Colors.white,
+                        side: BorderSide(
+                          color: added
+                              ? AppColors.complaintFg
+                              : AppColors.complaintFg.withValues(alpha: 0.2),
+                        ),
+                        label: Text(
+                          added ? '✓ $tag' : '+ $tag',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.complaintFg,
+                          ),
+                        ),
+                        onPressed: () => _toggleQuickTag(_complaints, tag),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            // 6. 分类专属子维度评分
+            if (activeCategory != null &&
+                activeCategory.subDimensions.isNotEmpty) ...[
+              GentleSectionCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _SectionHeading(
+                      icon: Icons.bar_chart_rounded,
+                      title: '「${activeCategory.name}」分项评分',
+                      subtitle: '轻滑即可为当前分类的细分维度打分',
+                    ),
+                    const SizedBox(height: 10),
+                    ...activeCategory.subDimensions.map((dim) {
+                      final val = _subScores[dim];
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 70,
+                              child: Text(
+                                dim,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: Slider(
+                                value: val ?? 0,
+                                min: 0,
+                                max: 5,
+                                divisions: 10,
+                                activeColor: activeCategory.color,
+                                onChanged: (v) {
+                                  setState(() {
+                                    if (v == 0) {
+                                      _subScores.remove(dim);
+                                    } else {
+                                      _subScores[dim] = v;
+                                    }
+                                  });
+                                },
+                              ),
+                            ),
+                            SizedBox(
+                              width: 44,
+                              child: Text(
+                                val == null ? '未评' : val.toStringAsFixed(1),
+                                textAlign: TextAlign.end,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: val == null
+                                      ? AppColors.textHint
+                                      : AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
+
+            // 7. 自由随笔
+            GentleSectionCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _SectionHeading(
+                    icon: Icons.notes_rounded,
+                    title: '更多随笔备注',
+                    subtitle: '记录当时的心情、点单技巧或避坑提醒',
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _noteCtrl,
+                    maxLines: 4,
+                    minLines: 3,
+                    decoration: const InputDecoration(
+                      hintText: '例如：少冰三分糖刚刚好，工作日午休去不用排队...',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            border: Border(top: BorderSide(color: AppColors.border)),
+          ),
+          child: Row(
+            children: [
+              OutlinedButton(
+                onPressed: _saving ? null : () => _save(asDraft: true),
+                child: const Text('存草稿'),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _saving ? null : () => _save(asDraft: false),
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.check_rounded, size: 19),
+                  label: Text(_saving ? '保存中...' : '完成并保存'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.iconColor = AppColors.primaryDark,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: iconColor),
+        const SizedBox(width: 7),
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 11,
+              color: AppColors.textHint,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AddPhotoTile extends StatelessWidget {
+  const _AddPhotoTile({
+    required this.icon,
+    required this.label,
+    required this.loading,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool loading;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: loading ? null : onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        width: 82,
+        height: 90,
+        decoration: BoxDecoration(
+          color: AppColors.surfaceSoft,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: AppColors.primaryDark, size: 22),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
