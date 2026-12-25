@@ -40,11 +40,29 @@ jobs:
       - name: Run tests
         run: flutter test
 
-      - name: Build Android Release APK
-        run: flutter build apk --release
+      - name: Decode Android release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "Missing ANDROID_KEYSTORE_BASE64 secret" >&2
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
 
-      - name: Prepare APK filename
-        run: cp build/app/outputs/flutter-apk/app-release.apk zhizhidiandian-android.apk
+      - name: Build Android Release APK
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/android/app/release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: flutter build apk --release --build-number=${{ github.run_number }}
+
+      - name: Prepare & verify signed APK
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk zhizhidiandian-android.apk
+          rm -f android/app/release.jks
+          keytool -printcert -jarfile zhizhidiandian-android.apk | grep -E "Owner:|SHA256:"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -58,7 +76,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          NOTES="由 GitHub Actions 自动构建自提交 \`${SHORT_SHA}\`。在安卓手机上直接点击下方 \`zhizhidiandian-android.apk\` 下载安装即可。"
+          NOTES="由 GitHub Actions 使用固定正式签名自动构建（提交 \`${SHORT_SHA}\`，Build #${GITHUB_RUN_NUMBER}）。在安卓手机上直接点击下方 \`zhizhidiandian-android.apk\` 下载安装，后续版本可直接覆盖安装保留数据。"
           if gh release view latest >/dev/null 2>&1; then
             gh release upload latest zhizhidiandian-android.apk --clobber
             gh release edit latest --target "$GITHUB_SHA" --notes "$NOTES"
