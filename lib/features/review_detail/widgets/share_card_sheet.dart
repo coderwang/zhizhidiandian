@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/gentle_toast.dart';
 import '../../../core/widgets/gentle_widgets.dart';
 import '../../../data/models/review_model.dart';
 
@@ -50,9 +51,7 @@ class _ShareCardSheetState extends State<ShareCardSheet> {
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('导出卡片失败：$e')),
-        );
+        GentleToast.error(context, '导出卡片失败：$e');
       }
     } finally {
       if (mounted) setState(() => _exporting = false);

@@ -4,8 +4,16 @@ import '../../core/theme/app_colors.dart';
 import 'category_model.dart';
 import 'shop_model.dart';
 
-/// 点评态度结论标签
+/// 点评态度结论标签（覆盖从惊艳封神到拔草避雷、心愿清单的常见体验）
 enum ReviewVerdict {
+  amazing(
+    key: 'amazing',
+    label: '惊艳封神',
+    shortLabel: '封神',
+    bgColor: Color(0xFFFFF4DF),
+    fgColor: Color(0xFFA86B1A),
+    icon: Icons.workspace_premium_rounded,
+  ),
   mustBuyAgain(
     key: 'must_buy_again',
     label: '无限回购',
@@ -22,6 +30,22 @@ enum ReviewVerdict {
     fgColor: Color(0xFFB5722B),
     icon: Icons.thumb_up_alt_rounded,
   ),
+  goodValue(
+    key: 'good_value',
+    label: '性价比高',
+    shortLabel: '划算',
+    bgColor: Color(0xFFE7F4F1),
+    fgColor: Color(0xFF2E7468),
+    icon: Icons.savings_rounded,
+  ),
+  occasional(
+    key: 'occasional',
+    label: '偶尔解馋',
+    shortLabel: '解馋',
+    bgColor: Color(0xFFF3EFFA),
+    fgColor: Color(0xFF6E5A9B),
+    icon: Icons.cookie_rounded,
+  ),
   soSo(
     key: 'so_so',
     label: '一般般',
@@ -29,6 +53,14 @@ enum ReviewVerdict {
     bgColor: AppColors.neutralBg,
     fgColor: AppColors.neutralFg,
     icon: Icons.sentiment_neutral_rounded,
+  ),
+  overpriced(
+    key: 'overpriced',
+    label: '有点小贵',
+    shortLabel: '偏贵',
+    bgColor: Color(0xFFFBF1EC),
+    fgColor: Color(0xFFAD6347),
+    icon: Icons.price_change_rounded,
   ),
   avoid(
     key: 'avoid',
@@ -62,6 +94,12 @@ enum ReviewVerdict {
   final Color bgColor;
   final Color fgColor;
   final IconData icon;
+
+  bool get isPositive =>
+      this == ReviewVerdict.amazing ||
+      this == ReviewVerdict.mustBuyAgain ||
+      this == ReviewVerdict.worthTrying ||
+      this == ReviewVerdict.goodValue;
 
   static ReviewVerdict fromKey(String? key) {
     return ReviewVerdict.values.firstWhere(

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/gentle_toast.dart';
 import 'features/discover/discover_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/settings/settings_screen.dart';
@@ -23,6 +24,9 @@ class ZhizhidiandianApp extends ConsumerWidget {
         Locale('en', 'US'),
       ],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (context, child) {
+        return GentleToastHost(child: child ?? const SizedBox.shrink());
+      },
       home: const _PrivacyGate(child: MainShell()),
     );
   }

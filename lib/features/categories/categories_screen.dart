@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/gentle_overlays.dart';
+import '../../core/widgets/gentle_toast.dart';
 import '../../data/models/category_model.dart';
 import '../../providers/app_providers.dart';
 
@@ -27,69 +29,45 @@ class CategoriesScreen extends ConsumerWidget {
     List<CategoryModel> all,
   ) async {
     if (all.length <= 1) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('至少需要保留一个分类哦')),
-      );
+      GentleToast.warning(context, '至少需要保留一个分类哦');
       return;
     }
 
     final others = all.where((c) => c.id != target.id).toList();
     String selectedFallback = others.first.id;
 
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showGentleDialog<bool>(
       context: context,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setState) {
-            return AlertDialog(
-              title: Text('删除「${target.name}」？'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '如果该分类下已经有点评记录，它们会被安全迁移到你指定的目标分类中，不会丢失。',
-                    style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+      icon: Icons.drive_file_move_outline,
+      iconBgColor: AppColors.complaintBg,
+      iconColor: AppColors.complaintFg,
+      title: '删除「${target.name}」？',
+      message: '如果该分类下已经有点评记录，它们会被安全迁移到你指定的目标分类中，不会丢失。',
+      content: StatefulBuilder(
+        builder: (ctx, setState) {
+          return GentleSelectField<String>(
+            label: '迁移目标分类',
+            sheetTitle: '选择迁移目标分类',
+            value: selectedFallback,
+            fillColor: AppColors.surfaceSoft,
+            options: others
+                .map(
+                  (c) => GentleSelectOption<String>(
+                    value: c.id,
+                    label: c.name,
+                    icon: CategoryIconCatalog.resolve(c.iconKey),
+                    accentColor: c.color,
                   ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    '迁移目标分类：',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedFallback,
-                    items: others
-                        .map(
-                          (c) => DropdownMenuItem(
-                            value: c.id,
-                            child: Text(c.name),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (val) {
-                      if (val != null) setState(() => selectedFallback = val);
-                    },
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(false),
-                  child: const Text('取消'),
-                ),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.complaintFg,
-                  ),
-                  onPressed: () => Navigator.of(ctx).pop(true),
-                  child: const Text('确认删除'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+                )
+                .toList(),
+            onChanged: (val) => setState(() => selectedFallback = val),
+          );
+        },
+      ),
+      actions: const [
+        GentleDialogAction(label: '取消', value: false),
+        GentleDialogAction(label: '确认删除', value: true, isDestructive: true),
+      ],
     );
 
     if (confirmed == true) {
@@ -104,9 +82,7 @@ class CategoriesScreen extends ConsumerWidget {
       }
       ref.read(dataRevisionProvider.notifier).bump();
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('已删除分类「${target.name}」')),
-        );
+        GentleToast.success(context, '已删除分类「${target.name}」');
       }
     }
   }
@@ -339,9 +315,7 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
   Future<void> _save() async {
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先填写分类名称')),
-      );
+      GentleToast.warning(context, '请先填写分类名称');
       return;
     }
 

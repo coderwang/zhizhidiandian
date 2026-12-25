@@ -595,9 +595,7 @@ class ReviewRepository {
     for (final r in published) {
       if (r.price != null) totalSpent += r.price!;
       ratingSum += r.rating;
-      if (r.rating >= 4.0 ||
-          r.verdict == ReviewVerdict.mustBuyAgain ||
-          r.verdict == ReviewVerdict.worthTrying) {
+      if (r.rating >= 4.0 || r.verdict.isPositive) {
         positiveCount++;
       }
       if (r.verdict == ReviewVerdict.avoid || r.rating <= 2.0) {

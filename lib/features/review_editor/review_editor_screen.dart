@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/utils/price_input_formatter.dart';
+import '../../core/widgets/gentle_overlays.dart';
+import '../../core/widgets/gentle_toast.dart';
 import '../../core/widgets/gentle_widgets.dart';
 import '../../data/models/category_model.dart';
 import '../../data/models/review_model.dart';
@@ -152,28 +155,28 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
       return;
     }
 
-    final choice = await showDialog<String>(
+    final hasProduct = _productCtrl.text.trim().isNotEmpty;
+    final choice = await showGentleDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('还有未保存的点评内容'),
-        content: const Text('直接返回会丢失刚才填写的文字和照片，要先把它们存到草稿箱吗？'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop('discard'),
-            style: TextButton.styleFrom(foregroundColor: AppColors.complaintFg),
-            child: const Text('放弃离开'),
+      icon: Icons.edit_note_rounded,
+      iconBgColor: AppColors.starBg,
+      iconColor: const Color(0xFFB5722B),
+      title: '还有未保存的点评内容',
+      message: '直接返回会丢失刚才填写的文字和照片，要先把它们存到草稿箱吗？',
+      actions: [
+        if (hasProduct)
+          const GentleDialogAction(
+            label: '存为草稿',
+            value: 'draft',
+            isPrimary: true,
           ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop('stay'),
-            child: const Text('继续编辑'),
-          ),
-          if (_productCtrl.text.trim().isNotEmpty)
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop('draft'),
-              child: const Text('存为草稿'),
-            ),
-        ],
-      ),
+        const GentleDialogAction(label: '继续编辑', value: 'stay'),
+        const GentleDialogAction(
+          label: '放弃离开',
+          value: 'discard',
+          isDestructive: true,
+        ),
+      ],
     );
 
     if (choice == 'discard' && mounted) {
@@ -211,9 +214,7 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('选择图片失败：$e')),
-        );
+        GentleToast.error(context, '选择图片失败：$e');
       }
     } finally {
       if (mounted) setState(() => _pickingImage = false);
@@ -256,9 +257,7 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
     final shopName = _shopNameCtrl.text.trim();
 
     if (productName.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先填写具体商品或项目名称')),
-      );
+      GentleToast.warning(context, '请先填写具体商品或项目名称');
       return;
     }
 
@@ -279,9 +278,7 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
     final categoryId = _selectedCategoryId ??
         (categories.isNotEmpty ? categories.first.id : null);
     if (categoryId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先创建一个分类')),
-      );
+      GentleToast.warning(context, '请先创建一个分类');
       return;
     }
 
@@ -329,9 +326,7 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
       ref.read(dataRevisionProvider.notifier).bump();
       if (mounted) {
         _allowPop = true;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(asDraft ? '已保存到草稿箱' : '点评已记录到本地')),
-        );
+        GentleToast.success(context, asDraft ? '已保存到草稿箱' : '点评已记录到本地');
         Navigator.of(context).pop(true);
       }
     } finally {
@@ -599,20 +594,72 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                   const _SectionHeading(
                     icon: Icons.photo_camera_outlined,
                     title: '商品信息与地点',
-                    subtitle: '轻点其他图片可设为封面',
+                    subtitle: '长按图片可拖拽排序，首图自动为封面',
                   ),
                   const SizedBox(height: 12),
 
-                  // 图片列表与添加按钮
+                  // 图片列表（支持横向长按拖拽排序 + 底部固定相册/拍照按钮）
                   SizedBox(
-                    height: 92,
-                    child: ListView(
+                    height: 94,
+                    child: ReorderableListView.builder(
                       scrollDirection: Axis.horizontal,
-                      children: [
-                        ..._imagePaths.asMap().entries.map((entry) {
-                          final idx = entry.key;
-                          final relPath = entry.value;
-                          return Container(
+                      buildDefaultDragHandles: false,
+                      itemCount: _imagePaths.length,
+                      onReorderStart: (_) => HapticFeedback.mediumImpact(),
+                      onReorderItem: (oldIndex, newIndex) {
+                        setState(() {
+                          final moved = _imagePaths.removeAt(oldIndex);
+                          _imagePaths.insert(newIndex, moved);
+                        });
+                        HapticFeedback.selectionClick();
+                        if (newIndex == 0 && oldIndex != 0) {
+                          GentleToast.success(context, '已调整为封面图');
+                        }
+                      },
+                      proxyDecorator: (child, index, animation) {
+                        return AnimatedBuilder(
+                          animation: animation,
+                          builder: (context, child) {
+                            final t = Curves.easeOutCubic.transform(
+                              animation.value,
+                            );
+                            return Transform.scale(
+                              scale: 1.0 + 0.06 * t,
+                              child: Material(
+                                color: Colors.transparent,
+                                elevation: 6 * t,
+                                borderRadius: BorderRadius.circular(14),
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: child,
+                        );
+                      },
+                      footer: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _AddPhotoTile(
+                            icon: Icons.photo_library_outlined,
+                            label: '相册',
+                            loading: _pickingImage,
+                            onTap: () => _pickImages(ImageSource.gallery),
+                          ),
+                          const SizedBox(width: 8),
+                          _AddPhotoTile(
+                            icon: Icons.camera_alt_outlined,
+                            label: '拍照',
+                            loading: _pickingImage,
+                            onTap: () => _pickImages(ImageSource.camera),
+                          ),
+                        ],
+                      ),
+                      itemBuilder: (context, idx) {
+                        final relPath = _imagePaths[idx];
+                        return ReorderableDelayedDragStartListener(
+                          key: ValueKey(relPath),
+                          index: idx,
+                          child: Container(
                             margin: const EdgeInsets.only(right: 10),
                             child: Stack(
                               children: [
@@ -625,12 +672,9 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                                                 _imagePaths.removeAt(idx);
                                             _imagePaths.insert(0, promoted);
                                           });
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
-                                            const SnackBar(
-                                              content: Text('已设为封面图'),
-                                              duration: Duration(seconds: 1),
-                                            ),
+                                          GentleToast.success(
+                                            context,
+                                            '已设为封面图',
                                           );
                                         },
                                   child: LocalReviewImage(
@@ -651,7 +695,7 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                                       ),
                                       decoration: BoxDecoration(
                                         color: AppColors.primary
-                                            .withValues(alpha: 0.9),
+                                            .withValues(alpha: 0.92),
                                         borderRadius: BorderRadius.circular(8),
                                       ),
                                       child: const Text(
@@ -661,6 +705,27 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                                           fontSize: 10,
                                           fontWeight: FontWeight.w700,
                                         ),
+                                      ),
+                                    ),
+                                  )
+                                else if (_imagePaths.length > 1)
+                                  Positioned(
+                                    bottom: 4,
+                                    left: 4,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            Colors.black.withValues(alpha: 0.45),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: const Icon(
+                                        Icons.drag_indicator_rounded,
+                                        size: 12,
+                                        color: Colors.white,
                                       ),
                                     ),
                                   ),
@@ -674,7 +739,8 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                                     child: Container(
                                       padding: const EdgeInsets.all(3),
                                       decoration: BoxDecoration(
-                                        color: Colors.black.withValues(alpha: 0.55),
+                                        color:
+                                            Colors.black.withValues(alpha: 0.55),
                                         shape: BoxShape.circle,
                                       ),
                                       child: const Icon(
@@ -687,22 +753,9 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                                 ),
                               ],
                             ),
-                          );
-                        }),
-                        _AddPhotoTile(
-                          icon: Icons.photo_library_outlined,
-                          label: '相册',
-                          loading: _pickingImage,
-                          onTap: () => _pickImages(ImageSource.gallery),
-                        ),
-                        const SizedBox(width: 8),
-                        _AddPhotoTile(
-                          icon: Icons.camera_alt_outlined,
-                          label: '拍照',
-                          loading: _pickingImage,
-                          onTap: () => _pickImages(ImageSource.camera),
-                        ),
-                      ],
+                          ),
+                        );
+                      },
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -712,14 +765,12 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(
-                        RegExp(r'^\d{0,7}(\.\d{0,2})?$'),
-                      ),
+                    inputFormatters: const [
+                      PriceInputFormatter(),
                     ],
                     decoration: const InputDecoration(
                       labelText: '商品价格',
-                      hintText: '最多输入 7 位整数，例如 28.5',
+                      hintText: '最多 7 个数字（小数最多 2 位），如 28.5',
                       prefixText: '¥ ',
                       prefixIcon: Icon(Icons.payments_outlined, size: 18),
                     ),

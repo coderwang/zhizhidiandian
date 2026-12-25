@@ -7,6 +7,7 @@ import 'package:sqflite_common_ffi/sqflite_common_ffi.dart';
 import 'package:zhizhidiandian/app.dart';
 import 'package:zhizhidiandian/core/database/app_database.dart';
 import 'package:zhizhidiandian/core/utils/media_storage_service.dart';
+import 'package:zhizhidiandian/core/widgets/gentle_toast.dart';
 import 'package:zhizhidiandian/providers/app_providers.dart';
 
 void main() {
@@ -27,6 +28,7 @@ void main() {
   });
 
   tearDown(() async {
+    GentleToast.clearAll();
     await db.close();
     if (await tempDir.exists()) {
       await tempDir.delete(recursive: true);

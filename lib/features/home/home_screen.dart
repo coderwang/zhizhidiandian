@@ -465,8 +465,10 @@ class _QuickVerdictBar extends StatelessWidget {
   final ValueChanged<Set<ReviewVerdict>> onSelectVerdicts;
 
   static const _redList = {
+    ReviewVerdict.amazing,
     ReviewVerdict.mustBuyAgain,
     ReviewVerdict.worthTrying,
+    ReviewVerdict.goodValue,
   };
   static const _avoidList = {ReviewVerdict.avoid};
   static const _wishList = {ReviewVerdict.wishlist};

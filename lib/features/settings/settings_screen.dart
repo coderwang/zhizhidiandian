@@ -6,6 +6,8 @@ import 'package:local_auth/local_auth.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/gentle_overlays.dart';
+import '../../core/widgets/gentle_toast.dart';
 import '../../core/widgets/gentle_widgets.dart';
 import '../../providers/app_providers.dart';
 import '../categories/categories_screen.dart';
@@ -34,15 +36,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('备份包已生成，可保存到网盘或发给新手机')),
-        );
+        GentleToast.success(context, '备份包已生成，可保存到网盘或发给新手机');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('导出备份失败：$e')),
-        );
+        GentleToast.error(context, '导出备份失败：$e');
       }
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -50,24 +48,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _importBackup() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showGentleDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('从 ZIP 备份包还原？'),
-        content: const Text(
-          '导入备份将会用备份包中的记录覆盖当前本地数据。建议先导出当前数据做一份备份再继续。',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('选择备份文件'),
-          ),
-        ],
-      ),
+      icon: Icons.restore_rounded,
+      iconBgColor: AppColors.primarySoft,
+      iconColor: AppColors.primaryDark,
+      title: '从 ZIP 备份包还原？',
+      message: '导入备份将会用备份包中的记录覆盖当前本地数据。建议先导出当前数据做一份备份再继续。',
+      actions: const [
+        GentleDialogAction(label: '取消', value: false),
+        GentleDialogAction(label: '选择备份文件', value: true, isPrimary: true),
+      ],
     );
     if (confirmed != true) return;
 
@@ -86,19 +77,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ref.read(dataRevisionProvider.notifier).bump();
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '恢复成功：${result.categoriesCount} 个分类、${result.reviewsCount} 条点评、${result.imagesCount} 张图片',
-            ),
-          ),
+        GentleToast.success(
+          context,
+          '恢复成功：${result.categoriesCount} 个分类、${result.reviewsCount} 条点评、${result.imagesCount} 张图片',
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('恢复备份失败：$e')),
-        );
+        GentleToast.error(context, '恢复备份失败：$e');
       }
     } finally {
       if (mounted) setState(() => _importing = false);
@@ -114,12 +100,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           await ref.read(mediaStorageProvider).cleanOrphanImages(refs);
       ref.read(dataRevisionProvider.notifier).bump();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              removed == 0 ? '本地图库很整洁，没有残留文件' : '已清理 $removed 张未引用的残留图片',
-            ),
-          ),
+        GentleToast.success(
+          context,
+          removed == 0 ? '本地图库很整洁，没有残留文件' : '已清理 $removed 张未引用的残留图片',
         );
       }
     } finally {
@@ -130,6 +113,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _togglePrivacyLock(bool nextValue) async {
     if (!nextValue) {
       await ref.read(privacyLockProvider.notifier).setEnabled(false);
+      if (mounted) {
+        GentleToast.show(context, '已关闭隐私应用锁');
+      }
       return;
     }
 
@@ -138,9 +124,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final supported = await auth.isDeviceSupported();
       if (!supported) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('当前设备不支持生物识别或系统锁屏验证')),
-          );
+          GentleToast.warning(context, '当前设备不支持生物识别或系统锁屏验证');
         }
         return;
       }
@@ -151,16 +135,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (verified) {
         await ref.read(privacyLockProvider.notifier).setEnabled(true);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('隐私应用锁已开启')),
-          );
+          GentleToast.success(context, '隐私应用锁已开启');
         }
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('无法启用隐私锁：$e')),
-        );
+        GentleToast.error(context, '无法启用隐私锁：$e');
       }
     }
   }

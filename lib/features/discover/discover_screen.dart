@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/gentle_overlays.dart';
 import '../../core/widgets/gentle_widgets.dart';
 import '../../data/models/category_model.dart';
 import '../../data/models/review_model.dart';
@@ -106,32 +107,23 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                     Row(
                       children: [
                         Expanded(
-                          child: DropdownButtonFormField<String?>(
-                            initialValue: _pickerCategoryId,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              fillColor: Colors.white,
-                              labelText: '分类范围',
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                            ),
-                            items: [
-                              const DropdownMenuItem<String?>(
+                          child: GentleSelectField<String?>(
+                            label: '分类范围',
+                            sheetTitle: '选择抽签分类',
+                            value: _pickerCategoryId,
+                            options: [
+                              const GentleSelectOption<String?>(
                                 value: null,
-                                child: Text(
-                                  '全部分类',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                                label: '全部分类',
+                                icon: Icons.apps_rounded,
+                                accentColor: AppColors.primary,
                               ),
                               ...categories.map(
-                                (c) => DropdownMenuItem<String?>(
+                                (c) => GentleSelectOption<String?>(
                                   value: c.id,
-                                  child: Text(
-                                    c.name,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                                  label: c.name,
+                                  icon: CategoryIconCatalog.resolve(c.iconKey),
+                                  accentColor: c.color,
                                 ),
                               ),
                             ],
@@ -141,44 +133,42 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: DropdownButtonFormField<double>(
-                            initialValue: _pickerMinRating,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              fillColor: Colors.white,
-                              labelText: '最低评分',
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                            ),
-                            items: const [
-                              DropdownMenuItem(
+                          child: GentleSelectField<double>(
+                            label: '最低评分',
+                            sheetTitle: '选择最低评分门槛',
+                            value: _pickerMinRating,
+                            options: const [
+                              GentleSelectOption(
                                 value: 3.0,
-                                child: Text('≥ 3.0 分',
-                                    overflow: TextOverflow.ellipsis),
+                                label: '≥ 3.0 分',
+                                subtitle: '包含及格及以上体验',
+                                icon: Icons.star_half_rounded,
+                                accentColor: AppColors.star,
                               ),
-                              DropdownMenuItem(
+                              GentleSelectOption(
                                 value: 3.5,
-                                child: Text('≥ 3.5 分',
-                                    overflow: TextOverflow.ellipsis),
+                                label: '≥ 3.5 分',
+                                subtitle: '推荐日常好选择',
+                                icon: Icons.star_rounded,
+                                accentColor: AppColors.star,
                               ),
-                              DropdownMenuItem(
+                              GentleSelectOption(
                                 value: 4.0,
-                                child: Text('≥ 4.0 分',
-                                    overflow: TextOverflow.ellipsis),
+                                label: '≥ 4.0 分',
+                                subtitle: '只抽高分私藏',
+                                icon: Icons.star_rounded,
+                                accentColor: AppColors.star,
                               ),
-                              DropdownMenuItem(
+                              GentleSelectOption(
                                 value: 4.5,
-                                child: Text('≥ 4.5 分',
-                                    overflow: TextOverflow.ellipsis),
+                                label: '≥ 4.5 分',
+                                subtitle: '精选封神级体验',
+                                icon: Icons.workspace_premium_rounded,
+                                accentColor: AppColors.star,
                               ),
                             ],
-                            onChanged: (v) {
-                              if (v != null) {
-                                setState(() => _pickerMinRating = v);
-                              }
-                            },
+                            onChanged: (v) =>
+                                setState(() => _pickerMinRating = v),
                           ),
                         ),
                       ],

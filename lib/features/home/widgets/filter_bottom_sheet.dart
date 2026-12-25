@@ -1,7 +1,7 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/price_input_formatter.dart';
 import '../../../data/models/review_model.dart';
 import '../../../providers/app_providers.dart';
 
@@ -197,10 +197,8 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(
-                            RegExp(r'^\d{0,7}(\.\d{0,2})?$'),
-                          ),
+                        inputFormatters: const [
+                          PriceInputFormatter(),
                         ],
                         decoration: const InputDecoration(
                           hintText: '例如 50',

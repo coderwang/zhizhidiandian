@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/gentle_overlays.dart';
+import '../../core/widgets/gentle_toast.dart';
 import '../../core/widgets/gentle_widgets.dart';
 import '../../data/models/review_model.dart';
 import '../../providers/app_providers.dart';
@@ -46,69 +48,52 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
     ];
     await Clipboard.setData(ClipboardData(text: lines.join('\n')));
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('点评文案已复制到剪贴板')),
-      );
+      GentleToast.success(context, '点评文案已复制到剪贴板');
     }
   }
 
   Future<void> _deleteReview(ReviewModel review) async {
-    final ok = await showDialog<bool>(
+    final ok = await showGentleDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('删除这条点评？'),
-        content: Text('确定要删除「${review.productName}」吗？删除后无法撤销。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.complaintFg,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('确认删除'),
-          ),
-        ],
-      ),
+      icon: Icons.delete_outline_rounded,
+      iconBgColor: AppColors.complaintBg,
+      iconColor: AppColors.complaintFg,
+      title: '删除这条点评？',
+      message: '确定要删除「${review.productName}」吗？删除后无法撤销。',
+      actions: const [
+        GentleDialogAction(label: '取消', value: false),
+        GentleDialogAction(label: '确认删除', value: true, isDestructive: true),
+      ],
     );
     if (ok == true) {
       await ref.read(reviewRepositoryProvider).deleteReview(review.id);
       ref.read(dataRevisionProvider.notifier).bump();
       if (mounted) {
         Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('点评已删除')),
-        );
+        GentleToast.show(context, '点评已删除');
       }
     }
   }
 
   Future<void> _confirmDeleteFollowUp(ReviewFollowUpModel fu) async {
-    final ok = await showDialog<bool>(
+    final ok = await showGentleDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('删除这条追评？'),
-        content: const Text('删除后无法恢复，确定要移除这条追评记录吗？'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.complaintFg,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
+      icon: Icons.delete_outline_rounded,
+      iconBgColor: AppColors.complaintBg,
+      iconColor: AppColors.complaintFg,
+      title: '删除这条追评？',
+      message: '删除后无法恢复，确定要移除这条追评记录吗？',
+      actions: const [
+        GentleDialogAction(label: '取消', value: false),
+        GentleDialogAction(label: '删除', value: true, isDestructive: true),
+      ],
     );
     if (ok == true) {
       await ref.read(reviewRepositoryProvider).deleteFollowUp(fu.id);
       ref.read(dataRevisionProvider.notifier).bump();
+      if (mounted) {
+        GentleToast.show(context, '已删除该条追评');
+      }
     }
   }
 
@@ -128,7 +113,7 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
             return Container(
               decoration: const BoxDecoration(
                 color: AppColors.background,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
               ),
               padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + inset),
               child: Column(
@@ -226,9 +211,7 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
 
     ctrl.dispose();
     if (saved == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('追评已添加到时间线')),
-      );
+      GentleToast.success(context, '追评已添加到时间线');
     }
   }
 
