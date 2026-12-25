@@ -62,7 +62,8 @@ jobs:
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk zhizhidiandian-android.apk
           rm -f android/app/release.jks
-          keytool -printcert -jarfile zhizhidiandian-android.apk | grep -E "Owner:|SHA256:"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --print-certs zhizhidiandian-android.apk | grep -E "DN:|SHA-256"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
