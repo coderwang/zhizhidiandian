@@ -354,16 +354,22 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
                     Row(
                       children: [
                         StarRatingDisplay(rating: review.rating, size: 20),
-                        const Spacer(),
-                        if (review.price != null)
-                          Text(
-                            AppFormatters.formatPrice(review.price),
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primaryDark,
+                        if (review.price != null) ...[
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              AppFormatters.formatPrice(review.price),
+                              textAlign: TextAlign.end,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primaryDark,
+                              ),
                             ),
                           ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 10),

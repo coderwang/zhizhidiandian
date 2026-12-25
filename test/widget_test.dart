@@ -75,11 +75,21 @@ void main() {
       '微风甜品屋',
     );
 
-    // 点选快捷夸夸标签
-    final quickPraise = find.text('+ 口感惊艳');
+    // 填写价格（尝试输入 7 位价格验证展示）
+    final priceField = find.widgetWithText(TextField, '商品价格');
     final verticalScrollable = find.byWidgetPredicate(
       (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
     );
+    await tester.scrollUntilVisible(
+      priceField,
+      200,
+      scrollable: verticalScrollable.last,
+    );
+    await tester.enterText(priceField, '1234567');
+    await tester.pump();
+
+    // 点选快捷夸夸标签
+    final quickPraise = find.text('+ 口感惊艳');
     await tester.scrollUntilVisible(
       quickPraise,
       240,
@@ -94,13 +104,15 @@ void main() {
     await tester.tap(find.text('完成并保存'));
     await tester.pumpAndSettle();
 
-    // 3. 回到首页并展示新创建的点评卡片
+    // 3. 回到首页并展示新创建的点评卡片（列表页价格最多展示 5 位并打点）
     expect(find.text('开心果巴斯克蛋糕'), findsOneWidget);
     expect(find.text('微风甜品屋'), findsOneWidget);
+    expect(find.text('¥12345...'), findsOneWidget);
 
-    // 4. 点击进入点评详情页
+    // 4. 点击进入点评详情页（详情页完整展示 7 位价格）
     await tester.tap(find.text('开心果巴斯克蛋糕'));
     await tester.pumpAndSettle();
+    expect(find.text('¥1234567'), findsOneWidget);
     expect(find.text('夸夸亮点'), findsOneWidget);
     expect(find.text('口感惊艳'), findsOneWidget);
 
@@ -122,6 +134,8 @@ void main() {
     await tester.tap(find.text('设置'));
     await tester.pumpAndSettle();
     expect(find.text('数据备份与换机迁移'), findsOneWidget);
+    expect(find.text('导出备份'), findsOneWidget);
+    expect(find.text('导入还原'), findsOneWidget);
     expect(find.text('隐私应用锁'), findsOneWidget);
   });
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -567,73 +568,53 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                   ),
                   const SizedBox(height: 14),
 
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _priceCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: const InputDecoration(
-                            labelText: '商品价格',
-                            hintText: '0.00',
-                            prefixText: '¥ ',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: InkWell(
-                          onTap: _pickDate,
-                          borderRadius: BorderRadius.circular(14),
-                          child: InputDecorator(
-                            decoration: const InputDecoration(
-                              labelText: '体验日期',
-                              prefixIcon: Icon(
-                                Icons.calendar_today_rounded,
-                                size: 18,
-                              ),
-                            ),
-                            child: Text(
-                              AppFormatters.formatDate(
-                                _visitedAt.millisecondsSinceEpoch,
-                              ),
-                              style: const TextStyle(fontSize: 14),
-                            ),
-                          ),
-                        ),
+                  TextField(
+                    controller: _priceCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(
+                        RegExp(r'^\d{0,7}(\.\d{0,2})?$'),
                       ),
                     ],
+                    decoration: const InputDecoration(
+                      labelText: '商品价格',
+                      hintText: '最多输入 7 位整数，例如 28.5',
+                      prefixText: '¥ ',
+                      prefixIcon: Icon(Icons.payments_outlined, size: 18),
+                    ),
                   ),
                   const SizedBox(height: 12),
 
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 2,
-                        child: TextField(
-                          controller: _shopAreaCtrl,
-                          decoration: const InputDecoration(
-                            labelText: '城市 / 商圈',
-                            hintText: '如：静安寺',
-                            prefixIcon: Icon(Icons.location_city_rounded, size: 18),
-                          ),
+                  InkWell(
+                    onTap: _pickDate,
+                    borderRadius: BorderRadius.circular(14),
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: '体验日期',
+                        prefixIcon: Icon(
+                          Icons.calendar_today_rounded,
+                          size: 18,
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        flex: 3,
-                        child: TextField(
-                          controller: _shopAddressCtrl,
-                          decoration: const InputDecoration(
-                            labelText: '店铺位置 / 地址',
-                            hintText: '纯文本记录，零流量零费用',
-                            prefixIcon: Icon(Icons.place_outlined, size: 18),
-                          ),
+                      child: Text(
+                        AppFormatters.formatDate(
+                          _visitedAt.millisecondsSinceEpoch,
                         ),
+                        style: const TextStyle(fontSize: 14),
                       ),
-                    ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  TextField(
+                    controller: _shopAreaCtrl,
+                    decoration: const InputDecoration(
+                      labelText: '城市 / 商圈',
+                      hintText: '如：深圳南山区、静安寺',
+                      prefixIcon: Icon(Icons.location_city_rounded, size: 18),
+                    ),
                   ),
                   if (areas.isNotEmpty) ...[
                     const SizedBox(height: 8),
@@ -642,6 +623,12 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                       runSpacing: 6,
                       children: areas.take(6).map((area) {
                         return ActionChip(
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: const VisualDensity(
+                            horizontal: 0,
+                            vertical: -1,
+                          ),
                           label: Text(area, style: const TextStyle(fontSize: 11)),
                           onPressed: () =>
                               setState(() => _shopAreaCtrl.text = area),
@@ -649,6 +636,16 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                       }).toList(),
                     ),
                   ],
+                  const SizedBox(height: 12),
+
+                  TextField(
+                    controller: _shopAddressCtrl,
+                    decoration: const InputDecoration(
+                      labelText: '店铺位置 / 地址',
+                      hintText: '纯文本记录，零流量零费用',
+                      prefixIcon: Icon(Icons.place_outlined, size: 18),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -672,9 +669,15 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                   if (_praises.isNotEmpty) ...[
                     Wrap(
                       spacing: 8,
-                      runSpacing: 8,
+                      runSpacing: 6,
                       children: _praises.map((p) {
                         return InputChip(
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: const VisualDensity(
+                            horizontal: 0,
+                            vertical: -1,
+                          ),
                           backgroundColor: Colors.white,
                           side: BorderSide(
                             color: AppColors.praiseFg.withValues(alpha: 0.3),
@@ -724,6 +727,11 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                     children: _quickPraises.map((tag) {
                       final added = _praises.contains(tag);
                       return ActionChip(
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: const VisualDensity(
+                          horizontal: 0,
+                          vertical: -1,
+                        ),
                         backgroundColor:
                             added ? AppColors.praiseBg : Colors.white,
                         side: BorderSide(
@@ -765,9 +773,15 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                   if (_complaints.isNotEmpty) ...[
                     Wrap(
                       spacing: 8,
-                      runSpacing: 8,
+                      runSpacing: 6,
                       children: _complaints.map((c) {
                         return InputChip(
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: const VisualDensity(
+                            horizontal: 0,
+                            vertical: -1,
+                          ),
                           backgroundColor: Colors.white,
                           side: BorderSide(
                             color: AppColors.complaintFg.withValues(alpha: 0.3),
@@ -820,6 +834,11 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                     children: _quickComplaints.map((tag) {
                       final added = _complaints.contains(tag);
                       return ActionChip(
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: const VisualDensity(
+                          horizontal: 0,
+                          vertical: -1,
+                        ),
                         backgroundColor:
                             added ? AppColors.complaintBg : Colors.white,
                         side: BorderSide(

@@ -155,21 +155,27 @@ class ReviewGridCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       StarRatingDisplay(
                         rating: review.rating,
                         size: 13,
                       ),
-                      if (review.price != null)
-                        Text(
-                          AppFormatters.formatPrice(review.price),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.primaryDark,
+                      if (review.price != null) ...[
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            AppFormatters.formatListPrice(review.price),
+                            textAlign: TextAlign.end,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primaryDark,
+                            ),
                           ),
                         ),
+                      ],
                     ],
                   ),
                   if (review.praises.isNotEmpty) ...[
@@ -276,12 +282,16 @@ class ReviewListCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      Text(
-                        review.shop?.name ?? '未填写店铺',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
-                          fontWeight: FontWeight.w500,
+                      Flexible(
+                        child: Text(
+                          review.shop?.name ?? '未填写店铺',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
                       if (review.shop?.displayLocation.isNotEmpty == true) ...[
@@ -311,22 +321,31 @@ class ReviewListCard extends StatelessWidget {
                     children: [
                       StarRatingDisplay(rating: review.rating, size: 14),
                       if (review.price != null) ...[
-                        const SizedBox(width: 10),
-                        Text(
-                          AppFormatters.formatPrice(review.price),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.primaryDark,
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            AppFormatters.formatListPrice(review.price),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primaryDark,
+                            ),
                           ),
                         ),
                       ],
-                      const Spacer(),
-                      Text(
-                        AppFormatters.formatMonthDay(review.visitedAt),
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppColors.textHint,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          AppFormatters.formatMonthDay(review.visitedAt),
+                          textAlign: TextAlign.end,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textHint,
+                          ),
                         ),
                       ),
                     ],

@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_common_ffi.dart';
 import 'package:zhizhidiandian/core/database/app_database.dart';
 import 'package:zhizhidiandian/core/utils/backup_service.dart';
+import 'package:zhizhidiandian/core/utils/formatters.dart';
 import 'package:zhizhidiandian/core/utils/media_storage_service.dart';
 import 'package:zhizhidiandian/data/models/review_model.dart';
 import 'package:zhizhidiandian/data/repositories/review_repository.dart';
@@ -228,6 +229,20 @@ void main() {
       expect(await restoredImgFile.exists(), isTrue);
 
       await db2.close();
+    });
+
+    test('formats list prices up to 5 digits with ellipsis on overflow', () {
+      expect(AppFormatters.formatListPrice(18), '¥18');
+      expect(AppFormatters.formatListPrice(18.5), '¥18.5');
+      expect(AppFormatters.formatListPrice(12345), '¥12345');
+      expect(AppFormatters.formatListPrice(999.99), '¥999.99');
+      expect(AppFormatters.formatListPrice(123456), '¥12345...');
+      expect(AppFormatters.formatListPrice(12345.67), '¥12345...');
+      expect(AppFormatters.formatListPrice(9999999), '¥99999...');
+      expect(
+        AppFormatters.formatListPrice(double.parse('9223372036854775807')),
+        '¥92233...',
+      );
     });
   });
 }

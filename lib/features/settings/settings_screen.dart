@@ -264,6 +264,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   children: [
                     Expanded(
                       child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 46),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                        ),
                         onPressed: _exporting ? null : _exportBackup,
                         icon: _exporting
                             ? const SizedBox(
@@ -275,12 +282,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 ),
                               )
                             : const Icon(Icons.upload_file_rounded, size: 18),
-                        label: Text(_exporting ? '打包中...' : '导出 ZIP 备份'),
+                        label: Text(
+                          _exporting ? '打包中...' : '导出备份',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 46),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                        ),
                         onPressed: _importing ? null : _importBackup,
                         icon: _importing
                             ? const SizedBox(
@@ -289,7 +307,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(Icons.download_rounded, size: 18),
-                        label: Text(_importing ? '恢复中...' : '导入还原'),
+                        label: Text(
+                          _importing ? '恢复中...' : '导入还原',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                   ],

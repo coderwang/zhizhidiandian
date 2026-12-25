@@ -179,16 +179,22 @@ class _ShareCardSheetState extends State<ShareCardSheet> {
                       Row(
                         children: [
                           StarRatingDisplay(rating: review.rating, size: 18),
-                          const Spacer(),
-                          if (review.price != null)
-                            Text(
-                              AppFormatters.formatPrice(review.price),
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.primaryDark,
+                          if (review.price != null) ...[
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                AppFormatters.formatPrice(review.price),
+                                textAlign: TextAlign.end,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.primaryDark,
+                                ),
                               ),
                             ),
+                          ],
                         ],
                       ),
 
