@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 将 512x512 矢量前景等比缩放至 Android 自适应 66dp 安全圆内，圆形/水滴/圆角矩形桌面均不裁切 -->
+    <group
+        android:translateX="18.16"
+        android:translateY="17.32"
+        android:scaleX="0.14"
+        android:scaleY="0.14">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M256,80c-112,0 -196,72 -196,166 0,52 26,97 68,128l-14,70 82,-39c19,5 39,7 60,7 112,0 196,-72 196,-166S368,80 256,80z" />
+        <path
+            android:fillColor="#2B1714"
+            android:pathData="M158,226a34,34 0 1,0 68,0a34,34 0 1,0 -68,0z" />
+        <path
+            android:strokeColor="#2B1714"
+            android:strokeWidth="22"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M286,232q34,-36 68,0" />
+        <path
+            android:strokeColor="#FF5A4E"
+            android:strokeWidth="22"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M200,306q56,46 112,0" />
+    </group>
+</vector>
