@@ -51,6 +51,8 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
   bool _showDetails = true;
   bool _saving = false;
   bool _pickingImage = false;
+  bool _allowPop = false;
+  late String _initialSignature;
 
   static const _quickPraises = [
     '用料扎实',
@@ -71,6 +73,28 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
     '略显油腻',
     '出品不稳',
   ];
+
+  String _computeSignature() {
+    return [
+      _productCtrl.text.trim(),
+      _shopNameCtrl.text.trim(),
+      _shopAreaCtrl.text.trim(),
+      _shopAddressCtrl.text.trim(),
+      _priceCtrl.text.trim(),
+      _noteCtrl.text.trim(),
+      _praiseInputCtrl.text.trim(),
+      _complaintInputCtrl.text.trim(),
+      _rating.toStringAsFixed(1),
+      _verdict.key,
+      _visitedAt.millisecondsSinceEpoch.toString(),
+      _imagePaths.join(','),
+      _praises.join('|'),
+      _complaints.join('|'),
+      _subScores.entries.map((e) => '${e.key}:${e.value}').join('|'),
+    ].join('§');
+  }
+
+  bool get _hasUnsavedChanges => _computeSignature() != _initialSignature;
 
   @override
   void initState() {
@@ -105,6 +129,7 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
         _shopAddressCtrl.text = widget.initialShop!.address;
       }
     }
+    _initialSignature = _computeSignature();
   }
 
   @override
@@ -118,6 +143,45 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
     _praiseInputCtrl.dispose();
     _complaintInputCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleBackAttempt() async {
+    if (!_hasUnsavedChanges) {
+      setState(() => _allowPop = true);
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('还有未保存的点评内容'),
+        content: const Text('直接返回会丢失刚才填写的文字和照片，要先把它们存到草稿箱吗？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop('discard'),
+            style: TextButton.styleFrom(foregroundColor: AppColors.complaintFg),
+            child: const Text('放弃离开'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop('stay'),
+            child: const Text('继续编辑'),
+          ),
+          if (_productCtrl.text.trim().isNotEmpty)
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop('draft'),
+              child: const Text('存为草稿'),
+            ),
+        ],
+      ),
+    );
+
+    if (choice == 'discard' && mounted) {
+      setState(() => _allowPop = true);
+      Navigator.of(context).pop();
+    } else if (choice == 'draft' && mounted) {
+      await _save(asDraft: true);
+    }
   }
 
   Future<void> _pickImages(ImageSource source) async {
@@ -198,6 +262,19 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
       return;
     }
 
+    // 自动吸收输入框内尚未点击「添加」的夸夸与吐槽，防止误丢文本
+    final pendingPraise = _praiseInputCtrl.text.trim();
+    if (pendingPraise.isNotEmpty && !_praises.contains(pendingPraise)) {
+      _praises.add(pendingPraise);
+      _praiseInputCtrl.clear();
+    }
+    final pendingComplaint = _complaintInputCtrl.text.trim();
+    if (pendingComplaint.isNotEmpty &&
+        !_complaints.contains(pendingComplaint)) {
+      _complaints.add(pendingComplaint);
+      _complaintInputCtrl.clear();
+    }
+
     final categories = ref.read(categoriesProvider).asData?.value ?? [];
     final categoryId = _selectedCategoryId ??
         (categories.isNotEmpty ? categories.first.id : null);
@@ -251,6 +328,7 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
 
       ref.read(dataRevisionProvider.notifier).bump();
       if (mounted) {
+        _allowPop = true;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(asDraft ? '已保存到草稿箱' : '点评已记录到本地')),
         );
@@ -285,7 +363,14 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
             .take(4)
             .toList();
 
-    return Scaffold(
+    return PopScope(
+      canPop: _allowPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _handleBackAttempt();
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(widget.existingReview == null ? '写一条新点评' : '编辑点评'),
         actions: [
@@ -315,10 +400,15 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                 if (categories.isNotEmpty) ...[
                   Wrap(
                     spacing: 8,
-                    runSpacing: 8,
+                    runSpacing: 6,
                     children: categories.map((CategoryModel cat) {
                       final selected = cat.id == _selectedCategoryId;
                       return ChoiceChip(
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: const VisualDensity(
+                          horizontal: 0,
+                          vertical: -1,
+                        ),
                         avatar: Icon(
                           CategoryIconCatalog.resolve(cat.iconKey),
                           size: 16,
@@ -341,6 +431,7 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                 // 具体商品
                 TextField(
                   controller: _productCtrl,
+                  textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(
                     labelText: '具体商品 / 体验项目 *',
                     hintText: '例如：桂花燕麦拿铁、草莓千层、云感防晒霜',
@@ -352,6 +443,7 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                 // 店铺名称 + 联想
                 TextField(
                   controller: _shopNameCtrl,
+                  textInputAction: TextInputAction.next,
                   onChanged: (_) {
                     _linkedShopId = null;
                     setState(() {});
@@ -441,10 +533,15 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
-                  runSpacing: 8,
+                  runSpacing: 6,
                   children: ReviewVerdict.values.map((v) {
                     final selected = _verdict == v;
                     return ChoiceChip(
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: const VisualDensity(
+                        horizontal: 0,
+                        vertical: -1,
+                      ),
                       avatar: Icon(v.icon, size: 15, color: v.fgColor),
                       label: Text(v.label),
                       selected: selected,
@@ -502,7 +599,7 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                   const _SectionHeading(
                     icon: Icons.photo_camera_outlined,
                     title: '商品信息与地点',
-                    subtitle: '照片自动压缩后纯本地保存',
+                    subtitle: '轻点其他图片可设为封面',
                   ),
                   const SizedBox(height: 12),
 
@@ -519,12 +616,54 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                             margin: const EdgeInsets.only(right: 10),
                             child: Stack(
                               children: [
-                                LocalReviewImage(
-                                  relativePath: relPath,
-                                  width: 90,
-                                  height: 90,
-                                  borderRadius: BorderRadius.circular(14),
+                                GestureDetector(
+                                  onTap: idx == 0
+                                      ? null
+                                      : () {
+                                          setState(() {
+                                            final promoted =
+                                                _imagePaths.removeAt(idx);
+                                            _imagePaths.insert(0, promoted);
+                                          });
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            const SnackBar(
+                                              content: Text('已设为封面图'),
+                                              duration: Duration(seconds: 1),
+                                            ),
+                                          );
+                                        },
+                                  child: LocalReviewImage(
+                                    relativePath: relPath,
+                                    width: 90,
+                                    height: 90,
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
                                 ),
+                                if (idx == 0)
+                                  Positioned(
+                                    bottom: 4,
+                                    left: 4,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primary
+                                            .withValues(alpha: 0.9),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: const Text(
+                                        '封面',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 Positioned(
                                   top: 4,
                                   right: 4,
@@ -993,6 +1132,7 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

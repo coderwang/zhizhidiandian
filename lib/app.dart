@@ -17,6 +17,12 @@ class ZhizhidiandianApp extends ConsumerWidget {
       title: '指指点点',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      locale: const Locale('zh', 'CN'),
+      supportedLocales: const [
+        Locale('zh', 'CN'),
+        Locale('en', 'US'),
+      ],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: const _PrivacyGate(child: MainShell()),
     );
   }
@@ -84,18 +90,46 @@ class _PrivacyGate extends ConsumerStatefulWidget {
   ConsumerState<_PrivacyGate> createState() => _PrivacyGateState();
 }
 
-class _PrivacyGateState extends ConsumerState<_PrivacyGate> {
+class _PrivacyGateState extends ConsumerState<_PrivacyGate>
+    with WidgetsBindingObserver {
   bool _unlocked = false;
   bool _authenticating = false;
+  bool _wasBackgrounded = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final enabled = ref.read(privacyLockProvider);
     if (!enabled) {
       _unlocked = true;
     } else {
       WidgetsBinding.instance.addPostFrameCallback((_) => _authenticate());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final lockEnabled = ref.read(privacyLockProvider);
+    if (!lockEnabled) return;
+
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      if (!_authenticating && _unlocked) {
+        _wasBackgrounded = true;
+        setState(() => _unlocked = false);
+      }
+    } else if (state == AppLifecycleState.resumed &&
+        _wasBackgrounded &&
+        !_unlocked) {
+      _wasBackgrounded = false;
+      _authenticate();
     }
   }
 

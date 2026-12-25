@@ -70,6 +70,10 @@ class ReviewFilterNotifier extends Notifier<ReviewFilter> {
     state = state.copyWith(draftsOnly: draftsOnly);
   }
 
+  void setQuickVerdictSet(Set<ReviewVerdict> verdicts) {
+    state = state.copyWith(verdicts: verdicts, draftsOnly: false);
+  }
+
   void resetAdvanced() {
     state = ReviewFilter(
       categoryId: state.categoryId,
@@ -137,6 +141,13 @@ final shopsProvider = FutureProvider<List<ShopModel>>((ref) async {
   ref.watch(dataRevisionProvider);
   final repo = ref.watch(reviewRepositoryProvider);
   return repo.getShops();
+});
+
+/// 全部店铺聚合摘要（用于店铺名录）
+final allShopSummariesProvider = FutureProvider<List<ShopSummary>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  final repo = ref.watch(reviewRepositoryProvider);
+  return repo.getAllShopSummaries();
 });
 
 /// 历史商圈/城市列表

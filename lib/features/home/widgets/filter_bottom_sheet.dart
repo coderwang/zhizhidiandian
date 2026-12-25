@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
@@ -120,10 +121,12 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
-              runSpacing: 8,
+              runSpacing: 6,
               children: ReviewSortBy.values.map((sort) {
                 final selected = _sortBy == sort;
                 return ChoiceChip(
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: const VisualDensity(horizontal: 0, vertical: -1),
                   label: Text(sort.label),
                   selected: selected,
                   onSelected: (_) => setState(() => _sortBy = sort),
@@ -137,10 +140,12 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
-              runSpacing: 8,
+              runSpacing: 6,
               children: ReviewVerdict.values.map((v) {
                 final selected = _verdicts.contains(v);
                 return FilterChip(
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: const VisualDensity(horizontal: 0, vertical: -1),
                   label: Text(v.label),
                   selected: selected,
                   selectedColor: v.bgColor,
@@ -164,9 +169,12 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
+              runSpacing: 6,
               children: [null, 3.0, 3.5, 4.0, 4.5].map((score) {
                 final selected = _minRating == score;
                 return ChoiceChip(
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: const VisualDensity(horizontal: 0, vertical: -1),
                   label: Text(score == null ? '不限' : '${score.toStringAsFixed(1)}分以上'),
                   selected: selected,
                   onSelected: (_) => setState(() => _minRating = score),
@@ -189,6 +197,11 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(
+                            RegExp(r'^\d{0,7}(\.\d{0,2})?$'),
+                          ),
+                        ],
                         decoration: const InputDecoration(
                           hintText: '例如 50',
                           prefixText: '¥ ',
@@ -226,6 +239,11 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
                     runSpacing: 6,
                     children: areas.take(8).map((area) {
                       return ActionChip(
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: const VisualDensity(
+                          horizontal: 0,
+                          vertical: -1,
+                        ),
                         label: Text(area, style: const TextStyle(fontSize: 12)),
                         onPressed: () => setState(() => _areaCtrl.text = area),
                       );

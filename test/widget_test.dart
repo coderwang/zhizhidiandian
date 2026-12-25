@@ -88,7 +88,7 @@ void main() {
     await tester.enterText(priceField, '1234567');
     await tester.pump();
 
-    // 点选快捷夸夸标签
+    // 点选快捷夸夸标签，同时在夸夸输入框里留一条未点「添加」的文字验证自动吸收
     final quickPraise = find.text('+ 口感惊艳');
     await tester.scrollUntilVisible(
       quickPraise,
@@ -99,25 +99,34 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(quickPraise);
     await tester.pump();
+    await tester.enterText(
+      find.widgetWithText(TextField, '写一条赞美，回车或点添加...'),
+      '开心果酱超浓郁',
+    );
+    await tester.pump();
 
     // 保存点评
     await tester.tap(find.text('完成并保存'));
     await tester.pumpAndSettle();
 
-    // 3. 回到首页并展示新创建的点评卡片（列表页价格最多展示 5 位并打点）
+    // 3. 回到首页并验证快捷红黑榜胶囊与卡片
+    expect(find.text('红榜推荐'), findsOneWidget);
+    expect(find.text('拔草避雷'), findsOneWidget);
     expect(find.text('开心果巴斯克蛋糕'), findsOneWidget);
     expect(find.text('微风甜品屋'), findsOneWidget);
     expect(find.text('¥12345...'), findsOneWidget);
 
-    // 4. 点击进入点评详情页（详情页完整展示 7 位价格）
+    // 4. 点击进入点评详情页（验证 7 位价格与自动吸收的赞美条目）
     await tester.tap(find.text('开心果巴斯克蛋糕'));
     await tester.pumpAndSettle();
     expect(find.text('¥1234567'), findsOneWidget);
     expect(find.text('夸夸亮点'), findsOneWidget);
     expect(find.text('口感惊艳'), findsOneWidget);
+    expect(find.text('开心果酱超浓郁'), findsOneWidget);
+    expect(find.byTooltip('复制点评文案'), findsOneWidget);
 
-    // 返回首页并切换到底部「发现」与「设置」标签页
-    await tester.pageBack();
+    // 返回首页并切换到底部「发现」与「全部店铺」
+    await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('发现'));
@@ -130,6 +139,14 @@ void main() {
       scrollable: verticalScrollable.first,
     );
     expect(topShopsFinder, findsOneWidget);
+
+    // 进入「我的店铺名录」
+    await tester.tap(find.text('全部店铺 >'));
+    await tester.pumpAndSettle();
+    expect(find.text('我的店铺名录'), findsOneWidget);
+    expect(find.text('微风甜品屋'), findsOneWidget);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('设置'));
     await tester.pumpAndSettle();

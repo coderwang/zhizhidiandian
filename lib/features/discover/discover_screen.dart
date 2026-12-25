@@ -9,6 +9,7 @@ import '../../data/models/review_model.dart';
 import '../../providers/app_providers.dart';
 import '../review_detail/review_detail_screen.dart';
 import '../shop_detail/shop_detail_screen.dart';
+import '../shop_detail/shops_directory_screen.dart';
 
 class DiscoverScreen extends ConsumerStatefulWidget {
   const DiscoverScreen({super.key});
@@ -22,6 +23,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   double _pickerMinRating = 3.5;
   ReviewModel? _pickedReview;
   bool _pickedEmpty = false;
+  int _drawCount = 0;
 
   Future<void> _drawRandom() async {
     HapticFeedback.lightImpact();
@@ -30,10 +32,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       categoryId: _pickerCategoryId,
       minRating: _pickerMinRating,
       excludeAvoid: true,
+      excludeReviewId: _pickedReview?.id,
     );
     setState(() {
       _pickedReview = result;
       _pickedEmpty = result == null;
+      _drawCount++;
     });
   }
 
@@ -184,103 +188,138 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                       width: double.infinity,
                       child: FilledButton.icon(
                         onPressed: _drawRandom,
-                        icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                        label: const Text('帮我抽一个'),
+                        icon: Icon(
+                          _pickedReview == null
+                              ? Icons.auto_awesome_rounded
+                              : Icons.refresh_rounded,
+                          size: 18,
+                        ),
+                        label: Text(_pickedReview == null ? '帮我抽一个' : '再换一个'),
                       ),
                     ),
-                    if (_pickedReview != null) ...[
-                      const SizedBox(height: 12),
-                      InkWell(
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => ReviewDetailScreen(
-                                reviewId: _pickedReview!.id,
-                              ),
-                            ),
-                          );
-                        },
-                        borderRadius: BorderRadius.circular(14),
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: AppColors.primary.withValues(alpha: 0.35),
-                            ),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 260),
+                      switchInCurve: Curves.easeOutCubic,
+                      transitionBuilder: (child, animation) {
+                        return FadeTransition(
+                          opacity: animation,
+                          child: ScaleTransition(
+                            scale: Tween<double>(begin: 0.96, end: 1.0)
+                                .animate(animation),
+                            child: child,
                           ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      '今天就选它吧 ✨',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.primaryDark,
+                        );
+                      },
+                      child: _pickedReview != null
+                          ? Padding(
+                              key: ValueKey('${_pickedReview!.id}_$_drawCount'),
+                              padding: const EdgeInsets.only(top: 12),
+                              child: InkWell(
+                                onTap: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => ReviewDetailScreen(
+                                        reviewId: _pickedReview!.id,
                                       ),
                                     ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      _pickedReview!.productName,
-                                      style: const TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w800,
-                                      ),
+                                  );
+                                },
+                                borderRadius: BorderRadius.circular(14),
+                                child: Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: AppColors.primary
+                                          .withValues(alpha: 0.35),
                                     ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      [
-                                        _pickedReview!.shop?.name ?? '',
-                                        if (_pickedReview!.price != null)
-                                          AppFormatters.formatPrice(
-                                            _pickedReview!.price,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            const Text(
+                                              '今天就选它吧 ✨',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.primaryDark,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              _pickedReview!.productName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 3),
+                                            Text(
+                                              [
+                                                _pickedReview!.shop?.name ?? '',
+                                                if (_pickedReview!.price != null)
+                                                  AppFormatters.formatListPrice(
+                                                    _pickedReview!.price,
+                                                  ),
+                                              ]
+                                                  .where((e) => e.isNotEmpty)
+                                                  .join(' · '),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                color: AppColors.textSecondary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.end,
+                                        children: [
+                                          StarRatingDisplay(
+                                            rating: _pickedReview!.rating,
+                                            size: 14,
                                           ),
-                                      ].where((e) => e.isNotEmpty).join(' · '),
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: AppColors.textSecondary,
+                                          const SizedBox(height: 6),
+                                          const Text(
+                                            '查看详情 →',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: AppColors.primaryDark,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  StarRatingDisplay(
-                                    rating: _pickedReview!.rating,
-                                    size: 14,
-                                  ),
-                                  const SizedBox(height: 6),
-                                  const Text(
-                                    '查看详情 →',
+                            )
+                          : (_pickedEmpty
+                              ? const Padding(
+                                  key: ValueKey('empty'),
+                                  padding: EdgeInsets.only(top: 10),
+                                  child: Text(
+                                    '当前条件下还没有符合的高分点评，试着放宽分数或去多记几笔吧～',
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: AppColors.primaryDark,
-                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textSecondary,
                                     ),
                                   ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ] else if (_pickedEmpty) ...[
-                      const SizedBox(height: 10),
-                      const Text(
-                        '当前条件下还没有符合的高分点评，试着放宽分数或去多记几笔吧～',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
+                                )
+                              : const SizedBox.shrink(key: ValueKey('idle'))),
+                    ),
                   ],
                 ),
               ),
@@ -456,12 +495,38 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        '常去店铺排行榜',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            '常去店铺排行榜',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const ShopsDirectoryScreen(),
+                                ),
+                              );
+                            },
+                            child: const Text(
+                              '全部店铺 >',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       ...stats.topShops.asMap().entries.map((entry) {
@@ -487,6 +552,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                           ),
                           title: Text(
                             summary.shop.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,

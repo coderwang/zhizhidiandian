@@ -480,7 +480,31 @@ class ReviewRepository {
   }
 
   Future<void> deleteReview(String reviewId) async {
-    await _db.delete('reviews', where: 'id = ?', whereArgs: [reviewId]);
+    await _db.transaction((txn) async {
+      final rows = await txn.query(
+        'reviews',
+        columns: ['shop_id'],
+        where: 'id = ?',
+        whereArgs: [reviewId],
+        limit: 1,
+      );
+      await txn.delete('reviews', where: 'id = ?', whereArgs: [reviewId]);
+      if (rows.isNotEmpty) {
+        final shopId = rows.first['shop_id'] as String?;
+        if (shopId != null) {
+          final remaining = Sqflite.firstIntValue(
+                await txn.rawQuery(
+                  'SELECT COUNT(*) FROM reviews WHERE shop_id = ?',
+                  [shopId],
+                ),
+              ) ??
+              0;
+          if (remaining == 0) {
+            await txn.delete('shops', where: 'id = ?', whereArgs: [shopId]);
+          }
+        }
+      }
+    });
   }
 
   Future<int> getDraftCount() async {
@@ -524,6 +548,35 @@ class ReviewRepository {
   }
 
   // ==================== Stats & Random Picker ====================
+
+  Future<List<ShopSummary>> getAllShopSummaries() async {
+    final published = await getReviews(
+      filter: const ReviewFilter(draftsOnly: false),
+    );
+    final shopBuckets = <String, List<ReviewModel>>{};
+    for (final r in published) {
+      if (r.shop != null) {
+        shopBuckets.putIfAbsent(r.shopId, () => []).add(r);
+      }
+    }
+    final summaries = shopBuckets.entries.map((entry) {
+      final list = entry.value;
+      final shop = list.first.shop!;
+      final avg = list.fold<double>(0, (s, r) => s + r.rating) / list.length;
+      final spent = list.fold<double>(0, (s, r) => s + (r.price ?? 0));
+      return ShopSummary(
+        shop: shop,
+        reviewCount: list.length,
+        averageRating: avg,
+        totalSpent: spent,
+      );
+    }).toList()
+      ..sort((a, b) {
+        final cmp = b.reviewCount.compareTo(a.reviewCount);
+        return cmp != 0 ? cmp : b.averageRating.compareTo(a.averageRating);
+      });
+    return summaries;
+  }
 
   Future<ReviewStats> getStats() async {
     final published = await getReviews(
@@ -591,6 +644,7 @@ class ReviewRepository {
     String? categoryId,
     double minRating = 3.5,
     bool excludeAvoid = true,
+    String? excludeReviewId,
   }) async {
     final candidates = await getReviews(
       filter: ReviewFilter(
@@ -602,6 +656,12 @@ class ReviewRepository {
         ? candidates.where((r) => r.verdict != ReviewVerdict.avoid).toList()
         : candidates;
     if (pool.isEmpty) return null;
+    if (excludeReviewId != null && pool.length > 1) {
+      final filtered = pool.where((r) => r.id != excludeReviewId).toList();
+      if (filtered.isNotEmpty) {
+        return filtered[Random().nextInt(filtered.length)];
+      }
+    }
     return pool[Random().nextInt(pool.length)];
   }
 

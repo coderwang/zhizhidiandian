@@ -244,5 +244,42 @@ void main() {
         '¥92233...',
       );
     });
+
+    test('cleans orphan shops on deleteReview and avoids immediate repeats in random picker',
+        () async {
+      final cats = await repo.getCategories();
+      final r1 = await repo.saveReview(
+        categoryId: cats.first.id,
+        shopName: '小院面馆',
+        productName: '番茄牛腩面',
+        price: 32,
+        rating: 4.5,
+        verdict: ReviewVerdict.mustBuyAgain,
+      );
+      final r2 = await repo.saveReview(
+        categoryId: cats.first.id,
+        shopName: '转角奶茶',
+        productName: '芝士葡萄',
+        price: 19,
+        rating: 4.5,
+        verdict: ReviewVerdict.worthTrying,
+      );
+
+      // 全部店铺聚合
+      final summaries = await repo.getAllShopSummaries();
+      expect(summaries.length, 2);
+
+      // 排除 r1 后必定抽中 r2
+      final nextPick = await repo.pickRandomReview(
+        minRating: 4.0,
+        excludeReviewId: r1.id,
+      );
+      expect(nextPick?.id, r2.id);
+
+      // 删除 r1 后，关联的孤儿店铺「小院面馆」自动清理
+      await repo.deleteReview(r1.id);
+      expect(await repo.getShopById(r1.shopId), isNull);
+      expect(await repo.getShopById(r2.shopId), isNotNull);
+    });
   });
 }

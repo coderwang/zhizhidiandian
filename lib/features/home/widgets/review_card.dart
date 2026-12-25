@@ -28,6 +28,13 @@ class ReviewGridCard extends StatelessWidget {
           color: AppColors.surface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: AppColors.border, width: 1),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0A2B3832),
+              blurRadius: 10,
+              offset: Offset(0, 3),
+            ),
+          ],
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -227,6 +234,13 @@ class ReviewListCard extends StatelessWidget {
           color: AppColors.surface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: AppColors.border, width: 1),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0A2B3832),
+              blurRadius: 10,
+              offset: Offset(0, 3),
+            ),
+          ],
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,

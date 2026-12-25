@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
@@ -7,6 +8,7 @@ import '../../data/models/review_model.dart';
 import '../../providers/app_providers.dart';
 import '../review_editor/review_editor_screen.dart';
 import '../shop_detail/shop_detail_screen.dart';
+import 'widgets/photo_gallery_screen.dart';
 import 'widgets/share_card_sheet.dart';
 
 class ReviewDetailScreen extends ConsumerStatefulWidget {
@@ -27,6 +29,27 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
         builder: (_) => ReviewEditorScreen(existingReview: review),
       ),
     );
+    if (mounted) {
+      setState(() => _currentImageIdx = 0);
+    }
+  }
+
+  Future<void> _copyReviewText(ReviewModel review) async {
+    final lines = <String>[
+      '【${review.productName}】${review.rating.toStringAsFixed(1)}分 · ${review.verdict.label}',
+      if (review.shop != null)
+        '店铺：${review.shop!.name}${review.shop!.displayLocation.isNotEmpty ? '（${review.shop!.displayLocation}）' : ''}',
+      if (review.price != null) '价格：${AppFormatters.formatPrice(review.price)}',
+      if (review.praises.isNotEmpty) '🌿 夸夸：${review.praises.join('、')}',
+      if (review.complaints.isNotEmpty) '☁️ 吐槽：${review.complaints.join('、')}',
+      if (review.note.isNotEmpty) '📝 备注：${review.note}',
+    ];
+    await Clipboard.setData(ClipboardData(text: lines.join('\n')));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('点评文案已复制到剪贴板')),
+      );
+    }
   }
 
   Future<void> _deleteReview(ReviewModel review) async {
@@ -62,9 +85,37 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
     }
   }
 
+  Future<void> _confirmDeleteFollowUp(ReviewFollowUpModel fu) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除这条追评？'),
+        content: const Text('删除后无法恢复，确定要移除这条追评记录吗？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.complaintFg,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await ref.read(reviewRepositoryProvider).deleteFollowUp(fu.id);
+      ref.read(dataRevisionProvider.notifier).bump();
+    }
+  }
+
   Future<void> _openFollowUpDialog(ReviewModel review) async {
     final ctrl = TextEditingController();
     double? nextRating;
+    String? errorText;
 
     final saved = await showModalBottomSheet<bool>(
       context: context,
@@ -111,8 +162,14 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
                   TextField(
                     controller: ctrl,
                     maxLines: 3,
-                    decoration: const InputDecoration(
+                    onChanged: (_) {
+                      if (errorText != null) {
+                        setModalState(() => errorText = null);
+                      }
+                    },
+                    decoration: InputDecoration(
                       hintText: '写下这次的新感受...',
+                      errorText: errorText,
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -144,7 +201,10 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
                     width: double.infinity,
                     child: FilledButton(
                       onPressed: () async {
-                        if (ctrl.text.trim().isEmpty) return;
+                        if (ctrl.text.trim().isEmpty) {
+                          setModalState(() => errorText = '请先写一点追评内容哦');
+                          return;
+                        }
                         await ref.read(reviewRepositoryProvider).addFollowUp(
                               reviewId: review.id,
                               content: ctrl.text.trim(),
@@ -181,6 +241,17 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
     );
   }
 
+  void _openPhotoGallery(ReviewModel review, int index) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PhotoGalleryScreen(
+          relativePaths: review.images.map((e) => e.relativePath).toList(),
+          initialIndex: index,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final reviewAsync = ref.watch(reviewDetailProvider(widget.reviewId));
@@ -199,11 +270,19 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
         }
 
         final categoryColor = review.category?.color ?? AppColors.primary;
+        final safeImageIdx = review.images.isEmpty
+            ? 0
+            : _currentImageIdx.clamp(0, review.images.length - 1);
 
         return Scaffold(
           appBar: AppBar(
             title: Text(review.category?.name ?? '点评详情'),
             actions: [
+              IconButton(
+                tooltip: '复制点评文案',
+                icon: const Icon(Icons.copy_rounded, size: 20),
+                onPressed: () => _copyReviewText(review),
+              ),
               IconButton(
                 tooltip: '生成分享卡片',
                 icon: const Icon(Icons.ios_share_rounded),
@@ -227,7 +306,7 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 40),
             children: [
-              // 多图轮播
+              // 多图轮播（点击支持全屏双指缩放查看）
               if (review.images.isNotEmpty) ...[
                 ClipRRect(
                   borderRadius: BorderRadius.circular(20),
@@ -240,15 +319,80 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
                           onPageChanged: (idx) =>
                               setState(() => _currentImageIdx = idx),
                           itemBuilder: (context, index) {
-                            return LocalReviewImage(
-                              relativePath: review.images[index].relativePath,
-                              width: double.infinity,
-                              height: 250,
-                              fit: BoxFit.cover,
+                            return GestureDetector(
+                              onTap: () => _openPhotoGallery(review, index),
+                              child: LocalReviewImage(
+                                relativePath: review.images[index].relativePath,
+                                width: double.infinity,
+                                height: 250,
+                                fit: BoxFit.cover,
+                              ),
                             );
                           },
                         ),
-                        if (review.images.length > 1)
+                        Positioned(
+                          bottom: 10,
+                          left: 12,
+                          child: IgnorePointer(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.42),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.zoom_in_rounded,
+                                    color: Colors.white,
+                                    size: 13,
+                                  ),
+                                  SizedBox(width: 3),
+                                  Text(
+                                    '点击大图',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (review.images.length > 1) ...[
+                          Positioned(
+                            bottom: 12,
+                            left: 0,
+                            right: 0,
+                            child: IgnorePointer(
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: List.generate(
+                                  review.images.length,
+                                  (dotIdx) => AnimatedContainer(
+                                    duration: const Duration(milliseconds: 180),
+                                    margin: const EdgeInsets.symmetric(
+                                      horizontal: 3,
+                                    ),
+                                    width: dotIdx == safeImageIdx ? 16 : 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      color: dotIdx == safeImageIdx
+                                          ? Colors.white
+                                          : Colors.white.withValues(alpha: 0.5),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                           Positioned(
                             bottom: 10,
                             right: 12,
@@ -262,7 +406,7 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
                                 borderRadius: BorderRadius.circular(14),
                               ),
                               child: Text(
-                                '${_currentImageIdx + 1} / ${review.images.length}',
+                                '${safeImageIdx + 1} / ${review.images.length}',
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 12,
@@ -271,6 +415,7 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
                               ),
                             ),
                           ),
+                        ],
                       ],
                     ),
                   ),
@@ -723,14 +868,7 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
                                     ),
                                   const Spacer(),
                                   InkWell(
-                                    onTap: () async {
-                                      await ref
-                                          .read(reviewRepositoryProvider)
-                                          .deleteFollowUp(fu.id);
-                                      ref
-                                          .read(dataRevisionProvider.notifier)
-                                          .bump();
-                                    },
+                                    onTap: () => _confirmDeleteFollowUp(fu),
                                     child: const Icon(
                                       Icons.close_rounded,
                                       size: 16,
