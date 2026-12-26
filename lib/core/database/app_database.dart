@@ -6,7 +6,7 @@ class AppDatabase {
   AppDatabase._();
 
   static const String dbFileName = 'zhizhidiandian.db';
-  static const int dbVersion = 3;
+  static const int dbVersion = 1;
 
   static Database? _instance;
 
@@ -40,26 +40,13 @@ class AppDatabase {
             await _seedDefaultCategories(db);
           }
         },
-        onUpgrade: (db, oldVersion, newVersion) async {
-          if (oldVersion < 2) {
-            await db.execute(
-              'ALTER TABLE reviews ADD COLUMN source_review_id TEXT',
-            );
-            await db.execute(
-              'CREATE INDEX IF NOT EXISTS idx_reviews_source ON reviews(source_review_id)',
-            );
-          }
-          if (oldVersion < 3) {
-            await _createWishlistTable(db);
-          }
-        },
       ),
     );
   }
 
   static Future<void> _createWishlistTable(Database db) async {
     await db.execute('''
-      CREATE TABLE IF NOT EXISTS wishlist_items (
+      CREATE TABLE wishlist_items (
         id TEXT PRIMARY KEY,
         type TEXT NOT NULL DEFAULT 'place',
         title TEXT NOT NULL,
@@ -79,10 +66,10 @@ class AppDatabase {
       )
     ''');
     await db.execute(
-      'CREATE INDEX IF NOT EXISTS idx_wishlist_completed ON wishlist_items(is_completed, updated_at DESC)',
+      'CREATE INDEX idx_wishlist_completed ON wishlist_items(is_completed, updated_at DESC)',
     );
     await db.execute(
-      'CREATE INDEX IF NOT EXISTS idx_wishlist_type ON wishlist_items(type)',
+      'CREATE INDEX idx_wishlist_type ON wishlist_items(type)',
     );
   }
 

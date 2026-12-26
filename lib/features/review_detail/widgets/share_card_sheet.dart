@@ -26,11 +26,12 @@ class _ShareCardSheetState extends State<ShareCardSheet> {
 
   Future<void> _exportAndShare() async {
     setState(() => _exporting = true);
+    ui.Image? image;
     try {
       final boundary = _repaintKey.currentContext?.findRenderObject()
           as RenderRepaintBoundary?;
       if (boundary == null) return;
-      final image = await boundary.toImage(pixelRatio: 3.0);
+      image = await boundary.toImage(pixelRatio: 3.0);
       final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
       if (byteData == null) return;
 
@@ -54,6 +55,7 @@ class _ShareCardSheetState extends State<ShareCardSheet> {
         GentleToast.error(context, '导出卡片失败：$e');
       }
     } finally {
+      image?.dispose();
       if (mounted) setState(() => _exporting = false);
     }
   }
@@ -315,21 +317,24 @@ class _ShareCardSheetState extends State<ShareCardSheet> {
             ),
           ),
           const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: _exporting ? null : _exportAndShare,
-              icon: _exporting
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.ios_share_rounded, size: 18),
-              label: Text(_exporting ? '正在生成卡片...' : '保存 / 分享这张点评卡'),
+          SafeArea(
+            top: false,
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _exporting ? null : _exportAndShare,
+                icon: _exporting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.ios_share_rounded, size: 18),
+                label: Text(_exporting ? '正在生成卡片...' : '保存 / 分享这张点评卡'),
+              ),
             ),
           ),
         ],

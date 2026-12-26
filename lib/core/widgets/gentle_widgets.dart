@@ -244,24 +244,32 @@ class LocalReviewImage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final storage = ref.watch(mediaStorageProvider);
+    final syncFile = storage.resolveFileSync(relativePath);
+    if (syncFile != null) {
+      return _buildFile(syncFile);
+    }
     return FutureBuilder<File>(
       future: storage.resolveFile(relativePath),
       builder: (context, snapshot) {
         final file = snapshot.data;
-        if (file != null && file.existsSync()) {
-          return ClipRRect(
-            borderRadius: borderRadius,
-            child: Image.file(
-              file,
-              width: width,
-              height: height,
-              fit: fit,
-              errorBuilder: (_, _, _) => _placeholder(),
-            ),
-          );
-        }
-        return _placeholder();
+        if (file == null) return _placeholder();
+        return _buildFile(file);
       },
+    );
+  }
+
+  Widget _buildFile(File file) {
+    if (!file.existsSync()) return _placeholder();
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: Image.file(
+        file,
+        width: width,
+        height: height,
+        fit: fit,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => _placeholder(),
+      ),
     );
   }
 

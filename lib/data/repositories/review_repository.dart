@@ -1220,7 +1220,7 @@ class ReviewRepository {
     final wishlistItems = await _db.query('wishlist_items');
 
     return {
-      'schema_version': 3,
+      'schema_version': 1,
       'exported_at': DateTime.now().toIso8601String(),
       'categories': categories,
       'shops': shops,

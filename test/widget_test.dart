@@ -413,15 +413,15 @@ void main() {
     await tester.tapAt(const Offset(20, 40)); // 点击遮罩关闭弹窗
     await tester.pumpAndSettle();
 
-    // 验证拖拽前顺序：「美食探店」在「咖啡茶饮」上方
+    // 验证拖拽前顺序：「美食探店」在「饮品甜点」上方
     final foodTopBefore = tester.getTopLeft(find.text('美食探店')).dy;
-    final cafeTopBefore = tester.getTopLeft(find.text('咖啡茶饮')).dy;
-    expect(foodTopBefore, lessThan(cafeTopBefore));
+    final drinkTopBefore = tester.getTopLeft(find.text('饮品甜点')).dy;
+    expect(foodTopBefore, lessThan(drinkTopBefore));
 
     // 按住第一项右侧拖拽手柄，平滑向下拖过第二项中心并松手
     final firstHandle = find.byIcon(Icons.drag_handle_rounded).first;
     final startPos = tester.getCenter(firstHandle);
-    final dragDy = (cafeTopBefore - foodTopBefore) + 45;
+    final dragDy = (drinkTopBefore - foodTopBefore) + 45;
     final gesture = await tester.startGesture(startPos);
     await tester.pump(const Duration(milliseconds: 50));
     await gesture.moveBy(const Offset(0, 20));
@@ -432,13 +432,13 @@ void main() {
     // 仅 pump 一帧验证乐观更新立刻生效（不会闪回旧位置）
     await tester.pump();
     final foodTopImmediate = tester.getTopLeft(find.text('美食探店')).dy;
-    final cafeTopImmediate = tester.getTopLeft(find.text('咖啡茶饮')).dy;
-    expect(cafeTopImmediate, lessThan(foodTopImmediate));
+    final drinkTopImmediate = tester.getTopLeft(find.text('饮品甜点')).dy;
+    expect(drinkTopImmediate, lessThan(foodTopImmediate));
 
     await tester.pumpAndSettle();
     final foodTopAfter = tester.getTopLeft(find.text('美食探店')).dy;
-    final cafeTopAfter = tester.getTopLeft(find.text('咖啡茶饮')).dy;
-    expect(cafeTopAfter, lessThan(foodTopAfter));
+    final drinkTopAfter = tester.getTopLeft(find.text('饮品甜点')).dy;
+    expect(drinkTopAfter, lessThan(foodTopAfter));
 
     await tester.pump(const Duration(seconds: 3));
   });

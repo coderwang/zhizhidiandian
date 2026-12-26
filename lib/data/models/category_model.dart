@@ -68,7 +68,7 @@ class CategoryModel {
     );
   }
 
-  /// 首次启动预置的 5 个温柔分类
+  /// 首次启动预置的 6 个温柔分类
   static List<CategoryModel> defaults() {
     final now = DateTime.now().millisecondsSinceEpoch;
     return [
@@ -91,20 +91,20 @@ class CategoryModel {
         createdAt: now + 1,
       ),
       CategoryModel(
-        id: 'cat_cafe',
-        name: '咖啡茶饮',
-        iconKey: 'local_cafe',
-        colorValue: 0xFF68A388,
-        subDimensions: ['香气', '口感', '氛围', '出品稳定'],
-        sortOrder: 2,
-        createdAt: now + 2,
-      ),
-      CategoryModel(
         id: 'cat_goods',
         name: '日常好物',
         iconKey: 'shopping_bag',
         colorValue: 0xFF7CA7C4,
         subDimensions: ['实用度', '质感', '颜值', '性价比'],
+        sortOrder: 2,
+        createdAt: now + 2,
+      ),
+      CategoryModel(
+        id: 'cat_big_spend',
+        name: '大额消费',
+        iconKey: 'wallet',
+        colorValue: 0xFFD6AE6B,
+        subDimensions: ['实用价值', '品质做工', '值得程度', '售后体验'],
         sortOrder: 3,
         createdAt: now + 3,
       ),
@@ -116,6 +116,15 @@ class CategoryModel {
         subDimensions: ['氛围', '交通便利', '舒适度', '值得二刷'],
         sortOrder: 4,
         createdAt: now + 4,
+      ),
+      CategoryModel(
+        id: 'cat_travel',
+        name: '旅游景点',
+        iconKey: 'landscape',
+        colorValue: 0xFF68A388,
+        subDimensions: ['风景体验', '交通便利', '人流舒适度', '值得推荐'],
+        sortOrder: 5,
+        createdAt: now + 5,
       ),
     ];
   }

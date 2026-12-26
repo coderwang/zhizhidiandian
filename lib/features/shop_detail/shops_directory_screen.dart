@@ -77,12 +77,27 @@ class _ShopsDirectoryScreenState extends ConsumerState<ShopsDirectoryScreen> {
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
+                    showCheckmark: false,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     visualDensity: const VisualDensity(
                       horizontal: 0,
                       vertical: -1,
                     ),
-                    label: Text(mode.label),
+                    selectedColor: AppColors.primarySoft,
+                    side: BorderSide(
+                      color: selected ? AppColors.primary : AppColors.border,
+                      width: selected ? 1.3 : 1,
+                    ),
+                    label: Text(
+                      mode.label,
+                      style: TextStyle(
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w500,
+                        color: selected
+                            ? AppColors.primaryDark
+                            : AppColors.textPrimary,
+                      ),
+                    ),
                     selected: selected,
                     onSelected: (_) => setState(() => _sortMode = mode),
                   ),

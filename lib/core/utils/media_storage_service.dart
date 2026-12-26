@@ -8,17 +8,28 @@ class MediaStorageService {
   MediaStorageService({this.rootDirOverride});
 
   final Directory? rootDirOverride;
+  Directory? _cachedRootDir;
   static const _uuid = Uuid();
   static const String imagesFolderName = 'review_images';
 
   Future<Directory> getRootDir() async {
+    if (_cachedRootDir != null) return _cachedRootDir!;
     if (rootDirOverride != null) {
       if (!await rootDirOverride!.exists()) {
         await rootDirOverride!.create(recursive: true);
       }
-      return rootDirOverride!;
+      _cachedRootDir = rootDirOverride!;
+      return _cachedRootDir!;
     }
-    return getApplicationDocumentsDirectory();
+    _cachedRootDir = await getApplicationDocumentsDirectory();
+    return _cachedRootDir!;
+  }
+
+  /// 同步解析本地图片文件（根目录已缓存时零异步延迟，避免列表重建闪灰框）
+  File? resolveFileSync(String relativePath) {
+    final root = _cachedRootDir ?? rootDirOverride;
+    if (root == null) return null;
+    return File(p.join(root.path, relativePath));
   }
 
   Future<Directory> getImagesDir() async {

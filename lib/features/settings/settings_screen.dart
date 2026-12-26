@@ -79,7 +79,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (mounted) {
         GentleToast.success(
           context,
-          '恢复成功：${result.categoriesCount} 个分类、${result.reviewsCount} 条点评、${result.imagesCount} 张图片',
+          '恢复成功：${result.categoriesCount} 个分类、${result.reviewsCount} 条点评、${result.wishlistCount} 条心愿、${result.imagesCount} 张图片',
         );
       }
     } catch (e) {
@@ -150,6 +150,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final storageBytesAsync = ref.watch(storageBytesProvider);
     final privacyLocked = ref.watch(privacyLockProvider);
     final stats = ref.watch(reviewStatsProvider).asData?.value;
+    final wishCounts = ref.watch(wishlistCountsProvider).asData?.value;
+    final totalWishes =
+        (wishCounts?.pending ?? 0) + (wishCounts?.completed ?? 0);
 
     return Scaffold(
       appBar: AppBar(
@@ -232,7 +235,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  '作为纯本地应用，建议定期导出 ZIP 完整备份包（含所有文字点评、店铺、追评与本地图片），换手机时一键导入还原。',
+                  '作为纯本地应用，建议定期导出 ZIP 完整备份包（含全部点评、心愿单、店铺、追评与本地图片），换手机时一键导入还原。',
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.5,
@@ -346,12 +349,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: AppColors.wishlistBg,
+                      color: AppColors.infoBg,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(
                       Icons.lock_outline_rounded,
-                      color: AppColors.wishlistFg,
+                      color: AppColors.infoFg,
                     ),
                   ),
                   title: const Text(
@@ -389,7 +392,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 Text(
                   '• 100% 纯本地离线运行，无需注册账号，不上传任何个人点评与照片。\n'
                   '• 零第三方地图接口费用，随时随地安心记下最真实的夸夸与吐槽。\n'
-                  '• 当前已珍藏 ${stats?.totalPublished ?? 0} 条正式点评与 ${stats?.draftCount ?? 0} 篇草稿。',
+                  '• 当前已珍藏 ${stats?.totalPublished ?? 0} 条点评、${stats?.draftCount ?? 0} 篇草稿与 $totalWishes 条心愿。',
                   style: const TextStyle(
                     fontSize: 12,
                     height: 1.65,

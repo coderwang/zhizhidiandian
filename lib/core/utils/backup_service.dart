@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import '../../data/repositories/review_repository.dart';
 import 'media_storage_service.dart';
 
@@ -11,12 +12,14 @@ class BackupImportResult {
     required this.categoriesCount,
     required this.shopsCount,
     required this.reviewsCount,
+    required this.wishlistCount,
     required this.imagesCount,
   });
 
   final int categoriesCount;
   final int shopsCount;
   final int reviewsCount;
+  final int wishlistCount;
   final int imagesCount;
 }
 
@@ -31,7 +34,7 @@ class BackupService {
 
   static const String manifestFileName = 'backup.json';
 
-  /// 将全部点评数据与本地图片打包成 ZIP 文件
+  /// 将全部点评、心愿单数据与本地图片打包成 ZIP 文件（默认写入系统临时目录避免永久占用空间）
   Future<File> createBackupZip({Directory? outputDir}) async {
     final snapshot = await repository.exportSnapshot();
     final jsonBytes = utf8.encode(const JsonEncoder.withIndent('  ').convert(snapshot));
@@ -49,7 +52,7 @@ class BackupService {
     }
 
     final zipData = ZipEncoder().encode(archive);
-    final dir = outputDir ?? await mediaStorage.getRootDir();
+    final dir = outputDir ?? await getTemporaryDirectory();
     final stamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
     final outFile = File(p.join(dir.path, 'zhizhidiandian_backup_$stamp.zip'));
     await outFile.writeAsBytes(zipData, flush: true);
@@ -107,6 +110,7 @@ class BackupService {
       categoriesCount: (snapshot['categories'] as List<dynamic>? ?? []).length,
       shopsCount: (snapshot['shops'] as List<dynamic>? ?? []).length,
       reviewsCount: (snapshot['reviews'] as List<dynamic>? ?? []).length,
+      wishlistCount: (snapshot['wishlist_items'] as List<dynamic>? ?? []).length,
       imagesCount: restoredImages,
     );
   }

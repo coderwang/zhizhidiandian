@@ -35,11 +35,14 @@ void main() {
       }
     });
 
-    test('seeds 5 default categories and supports CRUD + safe deletion migration',
+    test('seeds 6 default categories and supports CRUD + safe deletion migration',
         () async {
       final defaults = await repo.getCategories();
-      expect(defaults.length, 5);
+      expect(defaults.length, 6);
       expect(defaults.first.name, '美食探店');
+      expect(defaults.any((c) => c.name == '咖啡茶饮'), isFalse);
+      expect(defaults.any((c) => c.name == '大额消费'), isTrue);
+      expect(defaults.any((c) => c.name == '旅游景点'), isTrue);
 
       final custom = await repo.saveCategory(
         name: '私藏烘焙',
@@ -107,7 +110,7 @@ void main() {
     test('reuses same shop across reviews and filters across all dimensions',
         () async {
       final cats = await repo.getCategories();
-      final cafeId = cats.firstWhere((c) => c.name == '咖啡茶饮').id;
+      final cafeId = cats.firstWhere((c) => c.name == '饮品甜点').id;
 
       final r1 = await repo.saveReview(
         categoryId: cafeId,
@@ -249,7 +252,7 @@ void main() {
       );
 
       final result = await backupService2.importBackupZip(zipFile);
-      expect(result.categoriesCount, 5);
+      expect(result.categoriesCount, 6);
       expect(result.shopsCount, 1);
       expect(result.reviewsCount, 1);
       expect(result.imagesCount, 1);

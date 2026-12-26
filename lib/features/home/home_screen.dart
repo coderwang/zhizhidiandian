@@ -323,7 +323,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 }
 
-class _CategoryBar extends StatelessWidget {
+class _CategoryBar extends StatefulWidget {
   const _CategoryBar({
     required this.categories,
     required this.selectedId,
@@ -337,42 +337,95 @@ class _CategoryBar extends StatelessWidget {
   final VoidCallback onManage;
 
   @override
+  State<_CategoryBar> createState() => _CategoryBarState();
+}
+
+class _CategoryBarState extends State<_CategoryBar> {
+  final _scrollCtrl = ScrollController();
+  final Map<String?, GlobalKey> _itemKeys = {null: GlobalKey()};
+
+  GlobalKey _keyFor(String? id) => _itemKeys.putIfAbsent(id, GlobalKey.new);
+
+  @override
+  void didUpdateWidget(covariant _CategoryBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final validIds = <String?>{null, ...widget.categories.map((c) => c.id)};
+    _itemKeys.removeWhere((key, _) => !validIds.contains(key));
+
+    if (oldWidget.selectedId != widget.selectedId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scrollToCenter(widget.selectedId);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  void _scrollToCenter(String? id) {
+    final targetCtx = _itemKeys[id]?.currentContext;
+    if (targetCtx == null) return;
+    Scrollable.ensureVisible(
+      targetCtx,
+      alignment: 0.5,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _handleTap(String? id) {
+    widget.onSelect(id);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _scrollToCenter(id);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return ListView(
+    return SingleChildScrollView(
+      controller: _scrollCtrl,
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      children: [
-        _CategoryPill(
-          label: '全部',
-          selected: selectedId == null,
-          color: AppColors.primary,
-          onTap: () => onSelect(null),
-        ),
-        ...categories.map(
-          (cat) => _CategoryPill(
-            label: cat.name,
-            icon: CategoryIconCatalog.resolve(cat.iconKey),
-            selected: selectedId == cat.id,
-            color: cat.color,
-            onTap: () => onSelect(cat.id),
+      child: Row(
+        children: [
+          _CategoryPill(
+            pillKey: _keyFor(null),
+            label: '全部',
+            selected: widget.selectedId == null,
+            color: AppColors.primary,
+            onTap: () => _handleTap(null),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(left: 4),
-          child: ActionChip(
-            avatar: const Icon(
-              Icons.dashboard_customize_outlined,
-              size: 16,
-              color: AppColors.textSecondary,
+          ...widget.categories.map(
+            (cat) => _CategoryPill(
+              pillKey: _keyFor(cat.id),
+              label: cat.name,
+              icon: CategoryIconCatalog.resolve(cat.iconKey),
+              selected: widget.selectedId == cat.id,
+              color: cat.color,
+              onTap: () => _handleTap(cat.id),
             ),
-            label: const Text(
-              '管理分类',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-            onPressed: onManage,
           ),
-        ),
-      ],
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: ActionChip(
+              avatar: const Icon(
+                Icons.dashboard_customize_outlined,
+                size: 16,
+                color: AppColors.textSecondary,
+              ),
+              label: const Text(
+                '管理分类',
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              ),
+              onPressed: widget.onManage,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -383,9 +436,11 @@ class _CategoryPill extends StatelessWidget {
     required this.selected,
     required this.color,
     required this.onTap,
+    this.pillKey,
     this.icon,
   });
 
+  final Key? pillKey;
   final String label;
   final IconData? icon;
   final bool selected;
@@ -399,6 +454,7 @@ class _CategoryPill extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(
+          key: pillKey,
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
           decoration: BoxDecoration(
@@ -425,7 +481,8 @@ class _CategoryPill extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected ? AppColors.textPrimary : AppColors.textSecondary,
+                  color:
+                      selected ? AppColors.textPrimary : AppColors.textSecondary,
                 ),
               ),
             ],

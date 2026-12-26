@@ -677,6 +677,7 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                     children: categories.map((CategoryModel cat) {
                       final selected = cat.id == _selectedCategoryId;
                       return ChoiceChip(
+                        showCheckmark: false,
                         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         visualDensity: const VisualDensity(
                           horizontal: 0,
@@ -687,11 +688,21 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                           size: 16,
                           color: selected ? cat.color : AppColors.textSecondary,
                         ),
-                        label: Text(cat.name),
+                        label: Text(
+                          cat.name,
+                          style: TextStyle(
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                            color: selected
+                                ? AppColors.textPrimary
+                                : AppColors.textSecondary,
+                          ),
+                        ),
                         selected: selected,
                         selectedColor: cat.color.withValues(alpha: 0.18),
                         side: BorderSide(
                           color: selected ? cat.color : AppColors.border,
+                          width: selected ? 1.3 : 1,
                         ),
                         onSelected: (_) =>
                             setState(() => _selectedCategoryId = cat.id),
@@ -810,17 +821,26 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                   children: ReviewVerdict.values.map((v) {
                     final selected = _verdict == v;
                     return ChoiceChip(
+                      showCheckmark: false,
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       visualDensity: const VisualDensity(
                         horizontal: 0,
                         vertical: -1,
                       ),
                       avatar: Icon(v.icon, size: 15, color: v.fgColor),
-                      label: Text(v.label),
+                      label: Text(
+                        v.label,
+                        style: TextStyle(
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                          color: selected ? v.fgColor : AppColors.textPrimary,
+                        ),
+                      ),
                       selected: selected,
                       selectedColor: v.bgColor,
                       side: BorderSide(
                         color: selected ? v.fgColor : AppColors.border,
+                        width: selected ? 1.3 : 1,
                       ),
                       onSelected: (_) => setState(() => _verdict = v),
                     );

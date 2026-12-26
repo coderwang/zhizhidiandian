@@ -53,6 +53,19 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int>(dataRevisionProvider, (_, _) {
+      final picked = _pickedReview;
+      if (picked == null) return;
+      ref.read(reviewRepositoryProvider).getReviewById(picked.id).then((fresh) {
+        if (!mounted) return;
+        if (fresh == null || fresh.isDraft) {
+          setState(() => _pickedReview = null);
+        } else {
+          setState(() => _pickedReview = fresh);
+        }
+      });
+    });
+
     final statsAsync = ref.watch(reviewStatsProvider);
     final categories = ref.watch(categoriesProvider).asData?.value ?? [];
     final catMap = {for (final c in categories) c.id: c};
@@ -368,6 +381,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                           : stats.totalSpent.toStringAsFixed(0),
                       unit: '元',
                       color: const Color(0xFFB5722B),
+                      onTap: _openBillScreen,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -608,26 +622,42 @@ class _StatTile extends StatelessWidget {
     required this.value,
     required this.unit,
     required this.color,
+    this.onTap,
   });
 
   final String label;
   final String value;
   final String unit;
   final Color color;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return GentleSectionCard(
+    final content = GentleSectionCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 12,
-              color: AppColors.textSecondary,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+              if (onTap != null)
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 16,
+                  color: AppColors.textHint,
+                ),
+            ],
           ),
           const SizedBox(height: 6),
           Row(
@@ -664,6 +694,12 @@ class _StatTile extends StatelessWidget {
           ),
         ],
       ),
+    );
+    if (onTap == null) return content;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: content,
     );
   }
 }

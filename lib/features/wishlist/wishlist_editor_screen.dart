@@ -42,6 +42,25 @@ class _WishlistEditorScreenState extends ConsumerState<WishlistEditorScreen> {
   List<String> _imagePaths = [];
   bool _saving = false;
   bool _pickingImage = false;
+  bool _allowPop = false;
+  late String _initialSignature;
+
+  String _computeSignature() {
+    return [
+      _type.key,
+      _priority.key,
+      _selectedCategoryId ?? '',
+      _titleCtrl.text.trim(),
+      _shopOrBrandCtrl.text.trim(),
+      _areaCtrl.text.trim(),
+      _locationOrChannelCtrl.text.trim(),
+      _budgetCtrl.text.trim(),
+      _noteCtrl.text.trim(),
+      _imagePaths.join(','),
+    ].join('§');
+  }
+
+  bool get _hasUnsavedChanges => _computeSignature() != _initialSignature;
 
   @override
   void initState() {
@@ -66,6 +85,7 @@ class _WishlistEditorScreenState extends ConsumerState<WishlistEditorScreen> {
       _type = widget.initialType ?? WishlistType.place;
       _priority = WishlistPriority.normal;
     }
+    _initialSignature = _computeSignature();
   }
 
   @override
@@ -77,6 +97,30 @@ class _WishlistEditorScreenState extends ConsumerState<WishlistEditorScreen> {
     _budgetCtrl.dispose();
     _noteCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleBackAttempt() async {
+    if (!_hasUnsavedChanges) {
+      setState(() => _allowPop = true);
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+    final discard = await showGentleDialog<bool>(
+      context: context,
+      icon: Icons.bookmark_border_rounded,
+      iconBgColor: AppColors.starBg,
+      iconColor: const Color(0xFFB5722B),
+      title: '还有未保存的心愿内容',
+      message: '直接返回会丢失刚才填写的内容，确定要放弃吗？',
+      actions: const [
+        GentleDialogAction(label: '继续编辑', value: false, isPrimary: true),
+        GentleDialogAction(label: '放弃离开', value: true, isDestructive: true),
+      ],
+    );
+    if (discard == true && mounted) {
+      setState(() => _allowPop = true);
+      Navigator.of(context).pop();
+    }
   }
 
   Future<void> _pickImages(ImageSource source) async {
@@ -146,6 +190,7 @@ class _WishlistEditorScreenState extends ConsumerState<WishlistEditorScreen> {
           );
       ref.read(dataRevisionProvider.notifier).bump();
       if (mounted) {
+        _allowPop = true;
         GentleToast.success(
           context,
           widget.existingItem == null ? '已加入心愿单' : '心愿已更新',
@@ -178,6 +223,7 @@ class _WishlistEditorScreenState extends ConsumerState<WishlistEditorScreen> {
       await ref.read(reviewRepositoryProvider).deleteWishlistItem(item.id);
       ref.read(dataRevisionProvider.notifier).bump();
       if (mounted) {
+        _allowPop = true;
         GentleToast.show(context, '心愿已删除');
         Navigator.of(context).pop(true);
       }
@@ -189,7 +235,14 @@ class _WishlistEditorScreenState extends ConsumerState<WishlistEditorScreen> {
     final categories = ref.watch(categoriesProvider).asData?.value ?? [];
     final isPlace = _type == WishlistType.place;
 
-    return Scaffold(
+    return PopScope(
+      canPop: _allowPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _handleBackAttempt();
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(widget.existingItem == null ? '记一个小心愿' : '编辑心愿'),
         actions: [
@@ -582,6 +635,7 @@ class _WishlistEditorScreenState extends ConsumerState<WishlistEditorScreen> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

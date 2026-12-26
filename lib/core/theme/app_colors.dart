@@ -20,7 +20,7 @@ class AppColors {
   static const Color textSecondary = Color(0xFF66756D);
   static const Color textHint = Color(0xFF9AA8A0);
 
-  // 语义色彩（赞美 / 吐槽 / 评分 / 心愿）
+  // 语义色彩（赞美 / 吐槽 / 评分 / 信息）
   static const Color praiseBg = Color(0xFFEAF5EE);
   static const Color praiseFg = Color(0xFF3A6F55);
 
@@ -30,8 +30,8 @@ class AppColors {
   static const Color star = Color(0xFFEEAA64);
   static const Color starBg = Color(0xFFFFF5E8);
 
-  static const Color wishlistBg = Color(0xFFEEF4F8);
-  static const Color wishlistFg = Color(0xFF527D99);
+  static const Color infoBg = Color(0xFFEEF4F8);
+  static const Color infoFg = Color(0xFF527D99);
 
   static const Color neutralBg = Color(0xFFF1F3F1);
   static const Color neutralFg = Color(0xFF6A7770);
@@ -67,6 +67,8 @@ class CategoryIconCatalog {
     'hotel': Icons.bed_rounded,
     'pets': Icons.pets_rounded,
     'flight': Icons.luggage_rounded,
+    'landscape': Icons.landscape_rounded,
+    'wallet': Icons.account_balance_wallet_rounded,
     'gift': Icons.card_giftcard_rounded,
     'home': Icons.chair_rounded,
     'star': Icons.auto_awesome_rounded,
