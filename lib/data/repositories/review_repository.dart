@@ -421,6 +421,9 @@ class ReviewRepository {
         case ReviewSortBy.latest:
           final cmp = b.visitedAt.compareTo(a.visitedAt);
           return cmp != 0 ? cmp : b.createdAt.compareTo(a.createdAt);
+        case ReviewSortBy.oldest:
+          final cmp = a.visitedAt.compareTo(b.visitedAt);
+          return cmp != 0 ? cmp : a.createdAt.compareTo(b.createdAt);
         case ReviewSortBy.highestRating:
           final cmp = b.rating.compareTo(a.rating);
           return cmp != 0 ? cmp : b.visitedAt.compareTo(a.visitedAt);

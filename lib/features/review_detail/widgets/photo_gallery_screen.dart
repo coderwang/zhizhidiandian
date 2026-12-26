@@ -287,20 +287,20 @@ class _LocalVideoPlayerPageState extends ConsumerState<_LocalVideoPlayerPage> {
               ),
               if (!value.isPlaying)
                 Container(
-                  width: 64,
-                  height: 64,
+                  width: 44,
+                  height: 44,
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.52),
+                    color: Colors.black.withValues(alpha: 0.5),
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      width: 1.8,
+                      color: Colors.white.withValues(alpha: 0.82),
+                      width: 1.4,
                     ),
                   ),
                   child: const Icon(
                     Icons.play_arrow_rounded,
                     color: Colors.white,
-                    size: 38,
+                    size: 26,
                   ),
                 ),
               if (_showControls)

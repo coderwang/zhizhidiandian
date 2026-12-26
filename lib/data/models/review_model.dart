@@ -46,6 +46,14 @@ enum ReviewVerdict {
     fgColor: Color(0xFF6E5A9B),
     icon: Icons.cookie_rounded,
   ),
+  casualVisit(
+    key: 'casual_visit',
+    label: '闲时可逛',
+    shortLabel: '可逛',
+    bgColor: Color(0xFFEAF3FA),
+    fgColor: Color(0xFF477396),
+    icon: Icons.directions_walk_rounded,
+  ),
   soSo(
     key: 'so_so',
     label: '一般般',
@@ -329,6 +337,7 @@ class ReviewModel {
 
 enum ReviewSortBy {
   latest('最新记录'),
+  oldest('时间倒序'),
   highestRating('评分最高'),
   lowestRating('评分最低'),
   lowestPrice('价格从低到高'),

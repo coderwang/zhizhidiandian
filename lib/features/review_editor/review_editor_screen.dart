@@ -592,17 +592,14 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
               : (isEditingDraft ? '编辑草稿' : '编辑点评'),
         ),
         actions: [
-          if (isEditingDraft)
+          if (isEditingDraft) ...[
             IconButton(
               tooltip: '删除草稿',
               onPressed: _saving ? null : _deleteCurrentDraft,
               icon: const Icon(Icons.delete_outline_rounded, size: 21),
             ),
-          TextButton(
-            onPressed: _saving ? null : () => _save(asDraft: true),
-            child: const Text('存草稿'),
-          ),
-          const SizedBox(width: 6),
+            const SizedBox(width: 4),
+          ],
         ],
       ),
       body: ListView(

@@ -119,12 +119,14 @@ void main() {
       expect(find.text('选项乙'), findsOneWidget);
     });
 
-    test('ReviewVerdict contains 8 rich attitudes and falls back safely on unknown key', () {
-      expect(ReviewVerdict.values.length, 8);
+    test('ReviewVerdict contains 9 rich attitudes and falls back safely on unknown key', () {
+      expect(ReviewVerdict.values.length, 9);
       expect(ReviewVerdict.fromKey('amazing'), ReviewVerdict.amazing);
       expect(ReviewVerdict.fromKey('must_buy_again'), ReviewVerdict.mustBuyAgain);
       expect(ReviewVerdict.fromKey('good_value'), ReviewVerdict.goodValue);
       expect(ReviewVerdict.fromKey('occasional'), ReviewVerdict.occasional);
+      expect(ReviewVerdict.fromKey('casual_visit'), ReviewVerdict.casualVisit);
+      expect(ReviewVerdict.casualVisit.label, '闲时可逛');
       expect(ReviewVerdict.fromKey('overpriced'), ReviewVerdict.overpriced);
       expect(ReviewVerdict.fromKey('avoid'), ReviewVerdict.avoid);
       expect(ReviewVerdict.fromKey('unknown_key'), ReviewVerdict.worthTrying);
@@ -303,6 +305,38 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('照片/视频'), findsNothing);
+
+      // 验证大图轮播强约束下，视频播放圆圈不会被 Stack 拉伸撑满容器
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            mediaStorageProvider.overrideWithValue(
+              MediaStorageService(rootDirOverride: tempDir),
+            ),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 358,
+                  height: 250,
+                  child: LocalReviewImage(
+                    relativePath: 'review_images/banner.mp4',
+                    width: double.infinity,
+                    height: 250,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final playCircle = find.ancestor(
+        of: find.byIcon(Icons.play_arrow_rounded),
+        matching: find.byType(Container),
+      );
+      expect(tester.getSize(playCircle.first), const Size(36, 36));
     });
   });
 }

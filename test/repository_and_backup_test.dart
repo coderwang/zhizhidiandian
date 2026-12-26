@@ -236,6 +236,16 @@ void main() {
       final published = await repo.getReviews();
       expect(published.length, 2);
 
+      // 时间倒序与最新记录顺序相反
+      final byLatest = await repo.getReviews(
+        filter: const ReviewFilter(sortBy: ReviewSortBy.latest),
+      );
+      final byOldest = await repo.getReviews(
+        filter: const ReviewFilter(sortBy: ReviewSortBy.oldest),
+      );
+      expect(byOldest.map((e) => e.id).toList(),
+          byLatest.map((e) => e.id).toList().reversed.toList());
+
       // 关键词搜索赞美内容
       final searchPraise = await repo.getReviews(
         filter: const ReviewFilter(query: '桂花香'),

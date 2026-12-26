@@ -337,8 +337,8 @@ class LocalReviewImage extends ConsumerWidget {
     if (!isVideo || !showVideoBadge) return child;
     final compact = (width != null && width! <= 105) ||
         (height != null && height! <= 105);
-    final circleSize = compact ? 28.0 : 44.0;
-    final iconSize = compact ? 18.0 : 28.0;
+    final circleSize = compact ? 24.0 : 36.0;
+    final iconSize = compact ? 15.0 : 21.0;
 
     return SizedBox(
       width: width,
@@ -348,22 +348,26 @@ class LocalReviewImage extends ConsumerWidget {
         alignment: Alignment.center,
         children: [
           child,
-          IgnorePointer(
-            child: Container(
-              width: circleSize,
-              height: circleSize,
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.48),
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.85),
-                  width: compact ? 1.2 : 1.6,
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Center(
+                child: Container(
+                  width: circleSize,
+                  height: circleSize,
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.46),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.85),
+                      width: compact ? 1.1 : 1.4,
+                    ),
+                  ),
+                  child: Icon(
+                    Icons.play_arrow_rounded,
+                    color: Colors.white,
+                    size: iconSize,
+                  ),
                 ),
-              ),
-              child: Icon(
-                Icons.play_arrow_rounded,
-                color: Colors.white,
-                size: iconSize,
               ),
             ),
           ),
