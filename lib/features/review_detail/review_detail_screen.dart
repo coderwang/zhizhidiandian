@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
@@ -72,22 +71,6 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
     );
     if (mounted) {
       setState(() => _currentImageIdx = 0);
-    }
-  }
-
-  Future<void> _copyReviewText(ReviewModel review) async {
-    final lines = <String>[
-      '【${review.productName}】${review.rating.toStringAsFixed(1)}分 · ${review.verdict.label}',
-      if (review.shop != null)
-        '店铺：${review.shop!.name}${review.shop!.displayLocation.isNotEmpty ? '（${review.shop!.displayLocation}）' : ''}',
-      if (review.price != null) '价格：${AppFormatters.formatPrice(review.price)}',
-      if (review.praises.isNotEmpty) '🌿 夸夸：${review.praises.join('、')}',
-      if (review.complaints.isNotEmpty) '☁️ 吐槽：${review.complaints.join('、')}',
-      if (review.note.isNotEmpty) '📝 备注：${review.note}',
-    ];
-    await Clipboard.setData(ClipboardData(text: lines.join('\n')));
-    if (mounted) {
-      GentleToast.success(context, '点评文案已复制到剪贴板');
     }
   }
 
@@ -300,11 +283,6 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
           appBar: AppBar(
             title: Text(review.category?.name ?? '点评详情'),
             actions: [
-              IconButton(
-                tooltip: '复制点评文案',
-                icon: const Icon(Icons.copy_rounded, size: 20),
-                onPressed: () => _copyReviewText(review),
-              ),
               IconButton(
                 tooltip: '生成分享卡片',
                 icon: const Icon(Icons.ios_share_rounded),

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
@@ -6,14 +7,20 @@ import '../../core/widgets/gentle_toast.dart';
 import '../../data/models/category_model.dart';
 import '../../providers/app_providers.dart';
 
-class CategoriesScreen extends ConsumerWidget {
+class CategoriesScreen extends ConsumerStatefulWidget {
   const CategoriesScreen({super.key});
 
-  Future<void> _openCategorySheet(
-    BuildContext context,
-    WidgetRef ref, {
-    CategoryModel? existing,
-  }) async {
+  @override
+  ConsumerState<CategoriesScreen> createState() => _CategoriesScreenState();
+}
+
+class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
+  /// 乐观排序缓存：松手瞬间同步生效，避免等待异步写库+Provider刷新期间闪回旧顺序
+  List<CategoryModel>? _optimisticCategories;
+  int _pendingReorders = 0;
+  Future<void> _reorderQueue = Future.value();
+
+  Future<void> _openCategorySheet({CategoryModel? existing}) async {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -23,8 +30,6 @@ class CategoriesScreen extends ConsumerWidget {
   }
 
   Future<void> _confirmDelete(
-    BuildContext context,
-    WidgetRef ref,
     CategoryModel target,
     List<CategoryModel> all,
   ) async {
@@ -80,190 +85,321 @@ class CategoriesScreen extends ConsumerWidget {
       if (filter.categoryId == target.id) {
         ref.read(reviewFilterProvider.notifier).setCategory(null);
       }
+      if (mounted) {
+        setState(() => _optimisticCategories = null);
+      }
       ref.read(dataRevisionProvider.notifier).bump();
-      if (context.mounted) {
+      if (mounted) {
         GentleToast.success(context, '已删除分类「${target.name}」');
       }
     }
   }
 
+  void _handleReorder(
+    List<CategoryModel> currentList,
+    int oldIndex,
+    int newIndex,
+  ) {
+    if (oldIndex == newIndex) return;
+    final nextList = [...currentList];
+    final moved = nextList.removeAt(oldIndex);
+    nextList.insert(newIndex, moved);
+
+    HapticFeedback.selectionClick();
+    setState(() {
+      _optimisticCategories = nextList;
+      _pendingReorders++;
+    });
+
+    final snapshot = List<CategoryModel>.unmodifiable(nextList);
+    _reorderQueue = _reorderQueue.then((_) async {
+      try {
+        await ref.read(reviewRepositoryProvider).reorderCategories(snapshot);
+        ref.read(dataRevisionProvider.notifier).bump();
+      } finally {
+        if (mounted) {
+          _pendingReorders--;
+        }
+      }
+    });
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    ref.listen<AsyncValue<List<CategoryModel>>>(categoriesProvider, (_, next) {
+      if (next.hasValue &&
+          !next.isLoading &&
+          _pendingReorders == 0 &&
+          _optimisticCategories != null) {
+        setState(() => _optimisticCategories = null);
+      }
+    });
+
     final categoriesAsync = ref.watch(categoriesProvider);
+    final displayed = _optimisticCategories ?? categoriesAsync.asData?.value;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('分类与维度管理'),
         actions: [
           TextButton.icon(
-            onPressed: () => _openCategorySheet(context, ref),
+            onPressed: () => _openCategorySheet(),
             icon: const Icon(Icons.add_rounded, size: 18),
             label: const Text('新建分类'),
           ),
           const SizedBox(width: 6),
         ],
       ),
-      body: categoriesAsync.when(
-        data: (categories) {
-          return Column(
+      body: displayed == null
+          ? categoriesAsync.when(
+              data: (_) => const SizedBox.shrink(),
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (err, _) => Center(child: Text('加载分类失败：$err')),
+            )
+          : Column(
+              children: [
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySoft,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(
+                        Icons.tips_and_updates_outlined,
+                        size: 18,
+                        color: AppColors.primaryDark,
+                      ),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '每个分类可定制专属子评分维度（如口味、甜度、质感），按住右侧手柄或长按卡片可拖动排序。',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.primaryDark,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ReorderableListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
+                    buildDefaultDragHandles: false,
+                    itemCount: displayed.length,
+                    onReorderStart: (_) => HapticFeedback.lightImpact(),
+                    onReorderItem: (oldIndex, newIndex) =>
+                        _handleReorder(displayed, oldIndex, newIndex),
+                    proxyDecorator: (child, index, animation) {
+                      return AnimatedBuilder(
+                        animation: animation,
+                        builder: (context, child) {
+                          final t = Curves.easeOutCubic.transform(
+                            animation.value,
+                          );
+                          return Transform.scale(
+                            scale: 1.0 + 0.022 * t,
+                            child: _DragProgressScope(
+                              progress: t,
+                              child: Material(
+                                color: Colors.transparent,
+                                child: child,
+                              ),
+                            ),
+                          );
+                        },
+                        child: child,
+                      );
+                    },
+                    itemBuilder: (context, index) {
+                      final cat = displayed[index];
+                      return ReorderableDelayedDragStartListener(
+                        key: ValueKey(cat.id),
+                        index: index,
+                        child: _CategoryCardItem(
+                          cat: cat,
+                          index: index,
+                          onEdit: () => _openCategorySheet(existing: cat),
+                          onDelete: () => _confirmDelete(cat, displayed),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+class _DragProgressScope extends InheritedWidget {
+  const _DragProgressScope({
+    required this.progress,
+    required super.child,
+  });
+
+  final double progress;
+
+  static double of(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<_DragProgressScope>()
+            ?.progress ??
+        0.0;
+  }
+
+  @override
+  bool updateShouldNotify(_DragProgressScope oldWidget) =>
+      progress != oldWidget.progress;
+}
+
+class _CategoryCardItem extends StatelessWidget {
+  const _CategoryCardItem({
+    required this.cat,
+    required this.index,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final CategoryModel cat;
+  final int index;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final dragT = _DragProgressScope.of(context);
+    final borderColor = Color.lerp(AppColors.border, AppColors.primary, dragT)!;
+    final handleColor =
+        Color.lerp(AppColors.textHint, AppColors.primaryDark, dragT)!;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: AppColors.surface,
+        elevation: 8 * dragT,
+        shadowColor: const Color(0x282B3832),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(
+            color: borderColor,
+            width: 1 + 0.4 * dragT,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: AppColors.primarySoft,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(
-                      Icons.tips_and_updates_outlined,
-                      size: 18,
-                      color: AppColors.primaryDark,
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: cat.color.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '每个分类可定制专属子评分维度（如口味、甜度、质感），长按右侧手柄可调整排序。',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.primaryDark,
-                        ),
+                    child: Icon(
+                      CategoryIconCatalog.resolve(cat.iconKey),
+                      color: cat.color,
+                      size: 21,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      cat.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        color: AppColors.textPrimary,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  IconButton(
+                    tooltip: '编辑分类',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(
+                      Icons.edit_outlined,
+                      size: 19,
+                      color: AppColors.textSecondary,
+                    ),
+                    onPressed: onEdit,
+                  ),
+                  IconButton(
+                    tooltip: '删除分类',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      size: 19,
+                      color: AppColors.complaintFg,
+                    ),
+                    onPressed: onDelete,
+                  ),
+                  ReorderableDragStartListener(
+                    index: index,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 8,
+                      ),
+                      child: Icon(
+                        Icons.drag_handle_rounded,
+                        size: 21,
+                        color: handleColor,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              Expanded(
-                child: ReorderableListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
-                  itemCount: categories.length,
-                  onReorderItem: (oldIndex, newIndex) async {
-                    final list = [...categories];
-                    final moved = list.removeAt(oldIndex);
-                    list.insert(newIndex, moved);
-                    await ref
-                        .read(reviewRepositoryProvider)
-                        .reorderCategories(list);
-                    ref.read(dataRevisionProvider.notifier).bump();
-                  },
-                  itemBuilder: (context, index) {
-                    final cat = categories[index];
-                    return Padding(
-                      key: ValueKey(cat.id),
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Material(
-                        color: AppColors.surface,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
-                          side: const BorderSide(color: AppColors.border),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
-                        leading: Container(
-                          width: 44,
-                          height: 44,
+              const SizedBox(height: 8),
+              if (cat.subDimensions.isEmpty)
+                const Text(
+                  '未配置子维度',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textHint,
+                  ),
+                )
+              else
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 5,
+                  children: cat.subDimensions
+                      .map(
+                        (d) => Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
-                            color: cat.color.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(14),
+                            color: AppColors.surfaceSoft,
+                            borderRadius: BorderRadius.circular(10),
                           ),
-                          child: Icon(
-                            CategoryIconCatalog.resolve(cat.iconKey),
-                            color: cat.color,
-                          ),
-                        ),
-                        title: Text(
-                          cat.name,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
+                          child: Text(
+                            d,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.textSecondary,
+                            ),
                           ),
                         ),
-                        subtitle: Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: cat.subDimensions.isEmpty
-                              ? const Text(
-                                  '未配置子维度',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppColors.textHint,
-                                  ),
-                                )
-                              : Wrap(
-                                  spacing: 6,
-                                  runSpacing: 4,
-                                  children: cat.subDimensions
-                                      .map(
-                                        (d) => Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.surfaceSoft,
-                                            borderRadius:
-                                                BorderRadius.circular(10),
-                                          ),
-                                          child: Text(
-                                            d,
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              color: AppColors.textSecondary,
-                                            ),
-                                          ),
-                                        ),
-                                      )
-                                      .toList(),
-                                ),
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: '编辑分类',
-                              icon: const Icon(
-                                Icons.edit_outlined,
-                                size: 20,
-                                color: AppColors.textSecondary,
-                              ),
-                              onPressed: () => _openCategorySheet(
-                                context,
-                                ref,
-                                existing: cat,
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: '删除分类',
-                              icon: const Icon(
-                                Icons.delete_outline_rounded,
-                                size: 20,
-                                color: AppColors.complaintFg,
-                              ),
-                              onPressed: () =>
-                                  _confirmDelete(context, ref, cat, categories),
-                            ),
-                            const Icon(
-                              Icons.drag_handle_rounded,
-                              color: AppColors.textHint,
-                            ),
-                          ],
-                        ),
-                      ),
-                      ),
-                    );
-                  },
+                      )
+                      .toList(),
                 ),
-              ),
             ],
-          );
-        },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(child: Text('加载分类失败：$err')),
+          ),
+        ),
       ),
     );
   }
@@ -285,6 +421,7 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
   late String _iconKey;
   late int _colorValue;
   late List<String> _dimensions;
+  String? _nameError;
 
   @override
   void initState() {
@@ -315,20 +452,41 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
   Future<void> _save() async {
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
+      setState(() => _nameError = '请先填写分类名称');
       GentleToast.warning(context, '请先填写分类名称');
       return;
     }
 
-    await ref.read(reviewRepositoryProvider).saveCategory(
-          id: widget.existing?.id,
-          name: name,
-          iconKey: _iconKey,
-          colorValue: _colorValue,
-          subDimensions: _dimensions,
-          sortOrder: widget.existing?.sortOrder,
-        );
-    ref.read(dataRevisionProvider.notifier).bump();
-    if (mounted) Navigator.of(context).pop();
+    final existingCats = ref.read(categoriesProvider).asData?.value ?? [];
+    final duplicated = existingCats.any(
+      (c) =>
+          c.id != widget.existing?.id &&
+          c.name.trim().toLowerCase() == name.toLowerCase(),
+    );
+    if (duplicated) {
+      final msg = '已存在同名分类「$name」，请换一个名称';
+      setState(() => _nameError = msg);
+      GentleToast.warning(context, msg);
+      return;
+    }
+
+    try {
+      await ref.read(reviewRepositoryProvider).saveCategory(
+            id: widget.existing?.id,
+            name: name,
+            iconKey: _iconKey,
+            colorValue: _colorValue,
+            subDimensions: _dimensions,
+            sortOrder: widget.existing?.sortOrder,
+          );
+      ref.read(dataRevisionProvider.notifier).bump();
+      if (mounted) Navigator.of(context).pop();
+    } on StateError catch (e) {
+      if (mounted) {
+        setState(() => _nameError = e.message);
+        GentleToast.warning(context, e.message);
+      }
+    }
   }
 
   @override
@@ -368,9 +526,15 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
 
             TextField(
               controller: _nameCtrl,
-              decoration: const InputDecoration(
+              onChanged: (_) {
+                if (_nameError != null) {
+                  setState(() => _nameError = null);
+                }
+              },
+              decoration: InputDecoration(
                 labelText: '分类名称',
                 hintText: '例如：奶茶测评、护肤好物、宝藏小馆',
+                errorText: _nameError,
               ),
             ),
             const SizedBox(height: 16),

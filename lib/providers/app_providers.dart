@@ -158,6 +158,13 @@ final reviewsProvider = FutureProvider<List<ReviewModel>>((ref) async {
   return repo.getReviews(filter: filter);
 });
 
+/// 全部已发布点评（供消费账单等全局统计使用，不受首页筛选影响）
+final publishedReviewsProvider = FutureProvider<List<ReviewModel>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  final repo = ref.watch(reviewRepositoryProvider);
+  return repo.getReviews();
+});
+
 /// 草稿箱列表（仅按关键词搜索）
 final draftsProvider =
     FutureProvider.family<List<ReviewModel>, String>((ref, query) async {

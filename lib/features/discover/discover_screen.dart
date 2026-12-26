@@ -11,6 +11,7 @@ import '../../providers/app_providers.dart';
 import '../review_detail/review_detail_screen.dart';
 import '../shop_detail/shop_detail_screen.dart';
 import '../shop_detail/shops_directory_screen.dart';
+import 'bill_screen.dart';
 
 class DiscoverScreen extends ConsumerStatefulWidget {
   const DiscoverScreen({super.key});
@@ -42,6 +43,14 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     });
   }
 
+  void _openBillScreen() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const BillScreen(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final statsAsync = ref.watch(reviewStatsProvider);
@@ -64,6 +73,14 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: '消费账单',
+            onPressed: _openBillScreen,
+            icon: const Icon(Icons.receipt_long_rounded),
+          ),
+          const SizedBox(width: 4),
+        ],
       ),
       body: statsAsync.when(
         data: (stats) {

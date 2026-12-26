@@ -9,6 +9,7 @@ import 'package:zhizhidiandian/core/utils/media_storage_service.dart';
 import 'package:zhizhidiandian/data/models/review_model.dart';
 import 'package:zhizhidiandian/data/models/wishlist_model.dart';
 import 'package:zhizhidiandian/data/repositories/review_repository.dart';
+import 'package:zhizhidiandian/features/discover/bill_analytics.dart';
 
 void main() {
   sqfliteFfiInit();
@@ -48,6 +49,39 @@ void main() {
       );
       expect(custom.name, '私藏烘焙');
       expect(custom.subDimensions, ['酥脆度', '黄油香气', '甜度']);
+
+      // 不允许创建同名分类（含首尾空格）
+      await expectLater(
+        () => repo.saveCategory(
+          name: ' 私藏烘焙 ',
+          iconKey: 'bakery',
+          colorValue: 0xFFE59B78,
+          subDimensions: const [],
+        ),
+        throwsStateError,
+      );
+
+      // 不允许把已有分类重命名为其他已存在分类名
+      await expectLater(
+        () => repo.saveCategory(
+          id: custom.id,
+          name: '美食探店',
+          iconKey: 'bakery',
+          colorValue: 0xFFE59B78,
+          subDimensions: const ['酥脆度'],
+        ),
+        throwsStateError,
+      );
+
+      // 编辑当前分类保持原名称时正常允许
+      final editedSameName = await repo.saveCategory(
+        id: custom.id,
+        name: '私藏烘焙',
+        iconKey: 'bakery',
+        colorValue: 0xFFE59B78,
+        subDimensions: const ['酥脆度', '黄油香气', '甜度'],
+      );
+      expect(editedSameName.id, custom.id);
 
       final review = await repo.saveReview(
         categoryId: custom.id,
@@ -485,6 +519,103 @@ void main() {
       await repo.markWishlistCompleted(w2.id);
       expect(await repo.clearCompletedWishlistItems(), 1);
       expect((await repo.getWishlistCounts()).completed, 0);
+    });
+
+    test('BillAnalytics computes monthly, yearly, MoM delta, value insights, and excludes drafts/unpriced',
+        () async {
+      final cats = await repo.getCategories();
+      final catMap = {for (final c in cats) c.id: c};
+      final foodId = cats.first.id;
+      final cafeId = cats[1].id;
+
+      // 当月好评（¥120）与踩雷（¥30）
+      await repo.saveReview(
+        categoryId: foodId,
+        shopName: '花间小馆',
+        productName: '松露意面',
+        price: 120,
+        rating: 4.5,
+        verdict: ReviewVerdict.mustBuyAgain,
+        visitedAt: DateTime(2026, 12, 18),
+      );
+      await repo.saveReview(
+        categoryId: cafeId,
+        shopName: '街角饮品',
+        productName: '超甜果茶',
+        price: 30,
+        rating: 2.0,
+        verdict: ReviewVerdict.avoid,
+        visitedAt: DateTime(2026, 12, 10),
+      );
+      // 上月消费（¥100）
+      await repo.saveReview(
+        categoryId: cafeId,
+        shopName: '清风咖啡',
+        productName: '瑰夏手冲',
+        price: 100,
+        rating: 5.0,
+        verdict: ReviewVerdict.amazing,
+        visitedAt: DateTime(2026, 11, 20),
+      );
+      // 草稿与无价记录（均应被排除）
+      await repo.saveReview(
+        categoryId: foodId,
+        shopName: '草稿店',
+        productName: '草稿商品',
+        price: 999,
+        rating: 4.0,
+        verdict: ReviewVerdict.worthTrying,
+        isDraft: true,
+        visitedAt: DateTime(2026, 12, 19),
+      );
+      await repo.saveReview(
+        categoryId: foodId,
+        shopName: '无价店',
+        productName: '赠品',
+        rating: 4.0,
+        verdict: ReviewVerdict.worthTrying,
+        visitedAt: DateTime(2026, 12, 19),
+      );
+
+      final published = await repo.getReviews();
+
+      // 月度账单（2026年12月）
+      final decBill = BillAnalytics.compute(
+        publishedReviews: published,
+        categoryMap: catMap,
+        period: BillPeriod.month,
+        year: 2026,
+        month: 12,
+        now: DateTime(2026, 12, 25),
+      );
+      expect(decBill.totalSpent, 150);
+      expect(decBill.yearTotalSpent, 250);
+      expect(decBill.previousMonthSpent, 100);
+      expect(decBill.monthOverMonthDelta, 50);
+      expect(decBill.count, 2);
+      expect(decBill.averagePerItem, 75);
+      expect(decBill.positiveSpent, 120);
+      expect(decBill.avoidSpent, 30);
+      expect(decBill.mostExpensive?.productName, '松露意面');
+      expect(decBill.trendPoints.length, 6);
+      expect(decBill.categoryBreakdown.length, 2);
+      expect(decBill.categoryBreakdown.first.amount, 120);
+
+      // 年度账单（2026年）
+      final yearBill = BillAnalytics.compute(
+        publishedReviews: published,
+        categoryMap: catMap,
+        period: BillPeriod.year,
+        year: 2026,
+        month: 12,
+        sort: BillDetailSort.amount,
+        now: DateTime(2026, 12, 25),
+      );
+      expect(yearBill.totalSpent, 250);
+      expect(yearBill.count, 3);
+      expect(yearBill.trendPoints.length, 12);
+      expect(yearBill.items.first.productName, '松露意面');
+      expect(yearBill.items.last.productName, '超甜果茶');
     });
   });
 }

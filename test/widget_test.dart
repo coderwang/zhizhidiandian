@@ -124,7 +124,7 @@ void main() {
     expect(find.text('夸夸亮点'), findsOneWidget);
     expect(find.text('口感惊艳'), findsOneWidget);
     expect(find.text('开心果酱超浓郁'), findsOneWidget);
-    expect(find.byTooltip('复制点评文案'), findsOneWidget);
+    expect(find.byTooltip('复制点评文案'), findsNothing);
 
     // 返回首页并切换到底部「发现」与「全部店铺」
     await tester.tap(find.byTooltip('返回'));
@@ -360,6 +360,167 @@ void main() {
     await tester.tap(find.text('点评簿'));
     await tester.pumpAndSettle();
     expect(find.text('山野茶社·桂花冷萃'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets(
+      'CategoriesScreen supports smooth drag reorder without flicker and blocks duplicate names',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          mediaStorageProvider.overrideWithValue(
+            MediaStorageService(rootDirOverride: tempDir),
+          ),
+        ],
+        child: const ZhizhidiandianApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 从首页进入「分类与维度管理」
+    final manageChip = find.widgetWithText(ActionChip, '管理分类');
+    await tester.scrollUntilVisible(
+      manageChip,
+      200,
+      scrollable: find
+          .ancestor(
+            of: find.text('美食探店'),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(manageChip);
+    await tester.pumpAndSettle();
+    expect(find.text('分类与维度管理'), findsOneWidget);
+
+    // 尝试创建同名分类「美食探店」，应被拦截并保留在弹窗内
+    await tester.tap(find.text('新建分类'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '分类名称'), '美食探店');
+    await tester.tap(find.text('保存分类'));
+    await tester.pumpAndSettle();
+    expect(find.text('已存在同名分类「美食探店」，请换一个名称'), findsAtLeastNWidgets(1));
+    await tester.tapAt(const Offset(20, 40)); // 点击遮罩关闭弹窗
+    await tester.pumpAndSettle();
+
+    // 验证拖拽前顺序：「美食探店」在「咖啡茶饮」上方
+    final foodTopBefore = tester.getTopLeft(find.text('美食探店')).dy;
+    final cafeTopBefore = tester.getTopLeft(find.text('咖啡茶饮')).dy;
+    expect(foodTopBefore, lessThan(cafeTopBefore));
+
+    // 按住第一项右侧拖拽手柄，平滑向下拖过第二项中心并松手
+    final firstHandle = find.byIcon(Icons.drag_handle_rounded).first;
+    final startPos = tester.getCenter(firstHandle);
+    final dragDy = (cafeTopBefore - foodTopBefore) + 45;
+    final gesture = await tester.startGesture(startPos);
+    await tester.pump(const Duration(milliseconds: 50));
+    await gesture.moveBy(const Offset(0, 20));
+    await tester.pump(const Duration(milliseconds: 50));
+    await gesture.moveBy(Offset(0, dragDy));
+    await tester.pump(const Duration(milliseconds: 120));
+    await gesture.up();
+    // 仅 pump 一帧验证乐观更新立刻生效（不会闪回旧位置）
+    await tester.pump();
+    final foodTopImmediate = tester.getTopLeft(find.text('美食探店')).dy;
+    final cafeTopImmediate = tester.getTopLeft(find.text('咖啡茶饮')).dy;
+    expect(cafeTopImmediate, lessThan(foodTopImmediate));
+
+    await tester.pumpAndSettle();
+    final foodTopAfter = tester.getTopLeft(find.text('美食探店')).dy;
+    final cafeTopAfter = tester.getTopLeft(find.text('咖啡茶饮')).dy;
+    expect(cafeTopAfter, lessThan(foodTopAfter));
+
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets(
+      'BillScreen opens from Discover AppBar icon and shows monthly/yearly spending and insights',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          mediaStorageProvider.overrideWithValue(
+            MediaStorageService(rootDirOverride: tempDir),
+          ),
+        ],
+        child: const ZhizhidiandianApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 先创建一条带价格的点评
+    await tester.tap(find.text('记一笔'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, '具体商品 / 体验项目 *'),
+      '手作可露丽',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, '店铺 / 品牌名称'),
+      '南风甜品社',
+    );
+    final priceField = find.widgetWithText(TextField, '商品价格');
+    final verticalScrollable = find.byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    );
+    await tester.scrollUntilVisible(
+      priceField,
+      200,
+      scrollable: verticalScrollable.last,
+    );
+    await tester.enterText(priceField, '38');
+    await tester.pump();
+    await tester.tap(find.text('完成并保存'));
+    await tester.pumpAndSettle();
+
+    // 切到「发现」并点击右上角账单图标
+    await tester.tap(find.text('发现'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('消费账单'), findsOneWidget);
+    await tester.tap(find.byTooltip('消费账单'));
+    await tester.pumpAndSettle();
+
+    // 验证月度账单总览、趋势图与价值洞察
+    expect(find.text('消费账单'), findsOneWidget);
+    expect(find.text('按月'), findsOneWidget);
+    expect(find.text('按年'), findsOneWidget);
+    expect(find.text('全部'), findsOneWidget);
+    expect(find.text('近 6 个月花费趋势'), findsOneWidget);
+    expect(find.text('钱花得值不值'), findsOneWidget);
+    expect(find.text('¥38'), findsAtLeastNWidgets(1));
+
+    // 切换到「按年」
+    await tester.tap(find.text('按年'));
+    await tester.pumpAndSettle();
+    expect(find.text('月均花费'), findsOneWidget);
+
+    // 滚动到消费明细并点击跳转点评详情
+    final detailItem = find.text('手作可露丽').last;
+    await tester.scrollUntilVisible(
+      detailItem,
+      240,
+      scrollable: verticalScrollable.last,
+    );
+    await tester.tap(detailItem);
+    await tester.pumpAndSettle();
+    expect(find.text('南风甜品社'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 3));
   });

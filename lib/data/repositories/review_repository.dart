@@ -31,6 +31,25 @@ class ReviewRepository {
     required List<String> subDimensions,
     int? sortOrder,
   }) async {
+    final cleanName = name.trim();
+    if (cleanName.isEmpty) {
+      throw ArgumentError('分类名称不能为空');
+    }
+
+    // 不允许创建或重命名为同名分类（忽略首尾空格与英文字母大小写）
+    final duplicateRows = await _db.query(
+      'categories',
+      columns: ['id'],
+      where: id != null
+          ? 'LOWER(TRIM(name)) = LOWER(?) AND id != ?'
+          : 'LOWER(TRIM(name)) = LOWER(?)',
+      whereArgs: id != null ? [cleanName, id] : [cleanName],
+      limit: 1,
+    );
+    if (duplicateRows.isNotEmpty) {
+      throw StateError('已存在同名分类「$cleanName」，请换一个名称');
+    }
+
     final now = DateTime.now().millisecondsSinceEpoch;
     final cleanDims = subDimensions
         .map((e) => e.trim())
@@ -48,7 +67,7 @@ class ReviewRepository {
       if (existing.isNotEmpty) {
         final old = CategoryModel.fromMap(existing.first);
         final updated = old.copyWith(
-          name: name.trim(),
+          name: cleanName,
           iconKey: iconKey,
           colorValue: colorValue,
           subDimensions: cleanDims,
@@ -72,7 +91,7 @@ class ReviewRepository {
 
     final created = CategoryModel(
       id: id ?? _uuid.v4(),
-      name: name.trim(),
+      name: cleanName,
       iconKey: iconKey,
       colorValue: colorValue,
       subDimensions: cleanDims,
