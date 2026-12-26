@@ -49,6 +49,16 @@ class BackupService {
         final bytes = await file.readAsBytes();
         archive.addFile(ArchiveFile(relPath, bytes.length, bytes));
       }
+      if (MediaStorageService.isVideoPath(relPath)) {
+        final thumbRel = MediaStorageService.videoThumbnailRelativePath(relPath);
+        final thumbFile = await mediaStorage.resolveFile(thumbRel);
+        if (await thumbFile.exists()) {
+          final thumbBytes = await thumbFile.readAsBytes();
+          archive.addFile(
+            ArchiveFile(thumbRel, thumbBytes.length, thumbBytes),
+          );
+        }
+      }
     }
 
     final zipData = ZipEncoder().encode(archive);
@@ -59,7 +69,7 @@ class BackupService {
     return outFile;
   }
 
-  /// 从 ZIP 备份包完整还原数据库与本地图片
+  /// 从 ZIP 备份包完整还原数据库与本地媒体文件
   Future<BackupImportResult> importBackupZip(File zipFile) async {
     final bytes = await zipFile.readAsBytes();
     final archive = ZipDecoder().decodeBytes(bytes);
@@ -83,7 +93,7 @@ class BackupService {
       throw const FormatException('备份文件格式不完整，无法恢复');
     }
 
-    // 先恢复图片文件到本地目录
+    // 先恢复媒体文件（含图片、视频及首帧封面）到本地目录
     final rootDir = await mediaStorage.getRootDir();
     int restoredImages = 0;
     for (final entry in archive.files) {
@@ -101,7 +111,9 @@ class BackupService {
       final outFile = File(outPath);
       await outFile.parent.create(recursive: true);
       await outFile.writeAsBytes(entry.content, flush: true);
-      restoredImages++;
+      if (!MediaStorageService.isVideoThumbnailPath(safeName)) {
+        restoredImages++;
+      }
     }
 
     await repository.importSnapshot(snapshot);

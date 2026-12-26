@@ -79,7 +79,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (mounted) {
         GentleToast.success(
           context,
-          '恢复成功：${result.categoriesCount} 个分类、${result.reviewsCount} 条点评、${result.wishlistCount} 条心愿、${result.imagesCount} 张图片',
+          '恢复成功：${result.categoriesCount} 个分类、${result.reviewsCount} 条点评、${result.wishlistCount} 条心愿、${result.imagesCount} 个媒体文件',
         );
       }
     } catch (e) {
@@ -102,7 +102,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (mounted) {
         GentleToast.success(
           context,
-          removed == 0 ? '本地图库很整洁，没有残留文件' : '已清理 $removed 张未引用的残留图片',
+          removed == 0 ? '本地媒体库很整洁，没有残留文件' : '已清理 $removed 个未引用的残留文件',
         );
       }
     } finally {

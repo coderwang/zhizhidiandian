@@ -701,5 +701,83 @@ void main() {
       expect(yearBill.items.first.productName, '松露意面');
       expect(yearBill.items.last.productName, '超甜果茶');
     });
+
+    test('saves videos with 200MB limit, preserves/cleans sidecar thumbnails, and includes them in ZIP backup',
+        () async {
+      final media1 = MediaStorageService(
+        rootDirOverride: Directory(p.join(tempDir.path, 'vid_app1')),
+      );
+
+      expect(MediaStorageService.isVideoPath('review_images/demo.mp4'), isTrue);
+      expect(MediaStorageService.isVideoPath('review_images/demo.MOV'), isTrue);
+      expect(MediaStorageService.isVideoPath('review_images/demo.jpg'), isFalse);
+      expect(
+        MediaStorageService.isVideoThumbnailPath('review_images/demo.mp4.thumb.jpg'),
+        isTrue,
+      );
+
+      // 超过 200MB 的视频应抛出 VideoTooLargeException
+      final hugeVideo = File(p.join(tempDir.path, 'huge.mp4'));
+      final raf = await hugeVideo.open(mode: FileMode.write);
+      await raf.truncate(MediaStorageService.maxVideoBytes + 1);
+      await raf.close();
+      await expectLater(
+        () => media1.saveVideo(hugeVideo.path),
+        throwsA(isA<VideoTooLargeException>()),
+      );
+
+      // 正常视频落盘并模拟生成首帧封面
+      final srcVideo = File(p.join(tempDir.path, 'clip.mp4'));
+      await srcVideo.writeAsBytes([0, 0, 0, 24, 102, 116, 121, 112]);
+      final savedVideoRel = await media1.saveVideo(srcVideo.path);
+      expect(MediaStorageService.isVideoPath(savedVideoRel), isTrue);
+
+      final thumbRel =
+          MediaStorageService.videoThumbnailRelativePath(savedVideoRel);
+      final thumbFile = await media1.resolveFile(thumbRel);
+      await thumbFile.writeAsBytes([0xFF, 0xD8, 0xFF, 0xD9]);
+
+      // 将视频放在首位作为点评封面
+      final cats = await repo.getCategories();
+      await repo.saveReview(
+        categoryId: cats.first.id,
+        shopName: '光影餐吧',
+        productName: '火焰牛排',
+        rating: 4.5,
+        verdict: ReviewVerdict.mustBuyAgain,
+        imageRelativePaths: [savedVideoRel],
+      );
+
+      // 清理孤儿文件时不会误删引用视频的首帧缩略图
+      final refs = await repo.getAllReferencedImagePaths();
+      expect(await media1.cleanOrphanImages(refs), 0);
+      expect(await thumbFile.exists(), isTrue);
+
+      // 导出并导入到新环境：视频和首帧封面一并还原，且媒体计数不重复计入封面
+      final backup1 = BackupService(repository: repo, mediaStorage: media1);
+      final zipFile = await backup1.createBackupZip(outputDir: tempDir);
+
+      final db2 = await AppDatabase.openAtPath(
+        inMemoryDatabasePath,
+        factory: databaseFactoryFfi,
+        seedDefaults: false,
+      );
+      final repo2 = ReviewRepository(db2);
+      final media2 = MediaStorageService(
+        rootDirOverride: Directory(p.join(tempDir.path, 'vid_app2')),
+      );
+      final backup2 = BackupService(repository: repo2, mediaStorage: media2);
+      final result = await backup2.importBackupZip(zipFile);
+
+      expect(result.imagesCount, 1);
+      expect(await (await media2.resolveFile(savedVideoRel)).exists(), isTrue);
+      expect(await (await media2.resolveFile(thumbRel)).exists(), isTrue);
+
+      // 删除所有引用后，孤儿清理同时删除视频及其首帧封面
+      expect(await media1.cleanOrphanImages(const {}), 2);
+      expect(await thumbFile.exists(), isFalse);
+
+      await db2.close();
+    });
   });
 }

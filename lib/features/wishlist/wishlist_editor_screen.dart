@@ -2,13 +2,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/media_storage_service.dart';
 import '../../core/utils/price_input_formatter.dart';
+import '../../core/widgets/gentle_media_widgets.dart';
 import '../../core/widgets/gentle_overlays.dart';
 import '../../core/widgets/gentle_toast.dart';
 import '../../core/widgets/gentle_widgets.dart';
 import '../../data/models/category_model.dart';
 import '../../data/models/wishlist_model.dart';
 import '../../providers/app_providers.dart';
+import '../review_detail/widgets/photo_gallery_screen.dart';
 
 class WishlistEditorScreen extends ConsumerStatefulWidget {
   const WishlistEditorScreen({
@@ -34,7 +37,7 @@ class _WishlistEditorScreenState extends ConsumerState<WishlistEditorScreen> {
   final _noteCtrl = TextEditingController();
   final _imagePicker = ImagePicker();
 
-  static const int _maxImages = 3;
+  static const int _maxMedia = MediaStorageService.maxMediaCount;
 
   late WishlistType _type;
   late WishlistPriority _priority;
@@ -123,43 +126,54 @@ class _WishlistEditorScreenState extends ConsumerState<WishlistEditorScreen> {
     }
   }
 
-  Future<void> _pickImages(ImageSource source) async {
+  Future<void> _addMedia() async {
     if (_pickingImage) return;
-    if (_imagePaths.length >= _maxImages) {
-      GentleToast.warning(context, '最多添加 $_maxImages 张种草参考图');
+    final remaining = _maxMedia - _imagePaths.length;
+    if (remaining <= 0) {
+      GentleToast.warning(context, '照片与视频合计最多上传 $_maxMedia 个');
       return;
     }
+    final action = await showMediaSourceSheet(
+      context,
+      remainingSlots: remaining,
+    );
+    if (action == null || !mounted) return;
+
     setState(() => _pickingImage = true);
     try {
       final storage = ref.read(mediaStorageProvider);
-      if (source == ImageSource.gallery) {
-        final picked = await _imagePicker.pickMultiImage(imageQuality: 88);
-        for (final xFile in picked) {
-          if (_imagePaths.length >= _maxImages) break;
-          final relPath = await storage.saveCompressedImage(xFile.path);
-          if (mounted) {
-            setState(() => _imagePaths.add(relPath));
-          }
-        }
-      } else {
-        final xFile = await _imagePicker.pickImage(
-          source: ImageSource.camera,
-          imageQuality: 88,
-        );
-        if (xFile != null) {
-          final relPath = await storage.saveCompressedImage(xFile.path);
-          if (mounted) {
-            setState(() => _imagePaths.add(relPath));
-          }
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        GentleToast.error(context, '选择图片失败：$e');
+      final added = await pickAndStoreMedia(
+        context: context,
+        action: action,
+        imagePicker: _imagePicker,
+        storage: storage,
+        remainingSlots: remaining,
+      );
+      if (added.isNotEmpty && mounted) {
+        setState(() => _imagePaths.addAll(added));
       }
     } finally {
       if (mounted) setState(() => _pickingImage = false);
     }
+  }
+
+  void _previewMedia(int index) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PhotoGalleryScreen(
+          relativePaths: List<String>.from(_imagePaths),
+          initialIndex: index,
+          onSetAsCover: (selectedIdx) {
+            if (selectedIdx <= 0 || selectedIdx >= _imagePaths.length) return;
+            setState(() {
+              final moved = _imagePaths.removeAt(selectedIdx);
+              _imagePaths.insert(0, moved);
+            });
+            GentleToast.success(context, '已设为封面');
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _save() async {
@@ -517,77 +531,37 @@ class _WishlistEditorScreenState extends ConsumerState<WishlistEditorScreen> {
 
           const SizedBox(height: 14),
 
-          // 3. 种草备注与参考图
+          // 3. 种草备注与参考照片/视频
           GentleSectionCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  '种草参考图（最多 $_maxImages 张，可选）',
-                  style: const TextStyle(
+                const Text(
+                  '种草照片 / 视频（最多 $_maxMedia 个，点击预览，长按拖拽排序）',
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                     color: AppColors.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 10),
-                SizedBox(
-                  height: 86,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      for (var i = 0; i < _imagePaths.length; i++)
-                        Container(
-                          margin: const EdgeInsets.only(right: 10),
-                          child: Stack(
-                            children: [
-                              LocalReviewImage(
-                                relativePath: _imagePaths[i],
-                                width: 82,
-                                height: 82,
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              Positioned(
-                                top: 4,
-                                right: 4,
-                                child: GestureDetector(
-                                  onTap: () => setState(
-                                    () => _imagePaths.removeAt(i),
-                                  ),
-                                  child: Container(
-                                    padding: const EdgeInsets.all(3),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.55),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Icon(
-                                      Icons.close_rounded,
-                                      size: 13,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      if (_imagePaths.length < _maxImages) ...[
-                        _WishPhotoButton(
-                          icon: Icons.photo_library_outlined,
-                          label: '相册',
-                          loading: _pickingImage,
-                          onTap: () => _pickImages(ImageSource.gallery),
-                        ),
-                        const SizedBox(width: 8),
-                        _WishPhotoButton(
-                          icon: Icons.camera_alt_outlined,
-                          label: '拍照',
-                          loading: _pickingImage,
-                          onTap: () => _pickImages(ImageSource.camera),
-                        ),
-                      ],
-                    ],
-                  ),
+                ReorderableMediaStrip(
+                  mediaPaths: _imagePaths,
+                  maxCount: _maxMedia,
+                  itemSize: 84,
+                  loading: _pickingImage,
+                  onAddTap: _addMedia,
+                  onPreviewTap: _previewMedia,
+                  onReorder: (oldIndex, newIndex) {
+                    setState(() {
+                      final moved = _imagePaths.removeAt(oldIndex);
+                      _imagePaths.insert(newIndex, moved);
+                    });
+                    if (newIndex == 0 && oldIndex != 0) {
+                      GentleToast.success(context, '已调整为封面');
+                    }
+                  },
+                  onRemove: (idx) => setState(() => _imagePaths.removeAt(idx)),
                 ),
                 const SizedBox(height: 14),
                 TextField(
@@ -636,51 +610,6 @@ class _WishlistEditorScreenState extends ConsumerState<WishlistEditorScreen> {
           ),
         ),
       ),
-      ),
-    );
-  }
-}
-
-class _WishPhotoButton extends StatelessWidget {
-  const _WishPhotoButton({
-    required this.icon,
-    required this.label,
-    required this.loading,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool loading;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: loading ? null : onTap,
-      child: Container(
-        width: 82,
-        height: 82,
-        decoration: BoxDecoration(
-          color: AppColors.surfaceSoft,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 22, color: AppColors.primaryDark),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 11.5,
-                color: AppColors.textSecondary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

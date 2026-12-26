@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/review_model.dart';
 import '../../providers/app_providers.dart';
 import '../theme/app_colors.dart';
+import '../utils/media_storage_service.dart';
 
 /// 温柔风格圆角卡片容器
 class GentleSectionCard extends StatelessWidget {
@@ -268,7 +269,7 @@ class HalfStarRatingPicker extends StatelessWidget {
   }
 }
 
-/// 本地相对路径图片展示组件
+/// 本地相对路径图片/视频封面展示组件（视频自动展示首帧封面并叠加播放角标）
 class LocalReviewImage extends ConsumerWidget {
   const LocalReviewImage({
     super.key,
@@ -277,6 +278,7 @@ class LocalReviewImage extends ConsumerWidget {
     this.width,
     this.height,
     this.borderRadius = BorderRadius.zero,
+    this.showVideoBadge = true,
   });
 
   final String relativePath;
@@ -284,21 +286,89 @@ class LocalReviewImage extends ConsumerWidget {
   final double? width;
   final double? height;
   final BorderRadius borderRadius;
+  final bool showVideoBadge;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final storage = ref.watch(mediaStorageProvider);
-    final syncFile = storage.resolveFileSync(relativePath);
+    final isVideo = MediaStorageService.isVideoPath(relativePath);
+    final displayPath = isVideo
+        ? MediaStorageService.videoThumbnailRelativePath(relativePath)
+        : relativePath;
+
+    final syncFile = storage.resolveFileSync(displayPath);
     if (syncFile != null) {
-      return _buildFile(syncFile);
+      if (syncFile.existsSync()) {
+        return _wrapWithVideoBadge(_buildFile(syncFile), isVideo);
+      }
+      if (!isVideo) {
+        return _placeholder();
+      }
+      final syncVideoFile = storage.resolveFileSync(relativePath);
+      if (syncVideoFile != null && !syncVideoFile.existsSync()) {
+        return _wrapWithVideoBadge(_videoPlaceholder(), true);
+      }
     }
+
+    if (isVideo) {
+      return FutureBuilder<File?>(
+        future: storage.ensureVideoThumbnail(relativePath),
+        builder: (context, snapshot) {
+          final thumbFile = snapshot.data;
+          final base = (thumbFile != null && thumbFile.existsSync())
+              ? _buildFile(thumbFile)
+              : _videoPlaceholder();
+          return _wrapWithVideoBadge(base, true);
+        },
+      );
+    }
+
     return FutureBuilder<File>(
-      future: storage.resolveFile(relativePath),
+      future: storage.resolveFile(displayPath),
       builder: (context, snapshot) {
         final file = snapshot.data;
         if (file == null) return _placeholder();
         return _buildFile(file);
       },
+    );
+  }
+
+  Widget _wrapWithVideoBadge(Widget child, bool isVideo) {
+    if (!isVideo || !showVideoBadge) return child;
+    final compact = (width != null && width! <= 105) ||
+        (height != null && height! <= 105);
+    final circleSize = compact ? 28.0 : 44.0;
+    final iconSize = compact ? 18.0 : 28.0;
+
+    return SizedBox(
+      width: width,
+      height: height,
+      child: Stack(
+        fit: StackFit.passthrough,
+        alignment: Alignment.center,
+        children: [
+          child,
+          IgnorePointer(
+            child: Container(
+              width: circleSize,
+              height: circleSize,
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.48),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.85),
+                  width: compact ? 1.2 : 1.6,
+                ),
+              ),
+              child: Icon(
+                Icons.play_arrow_rounded,
+                color: Colors.white,
+                size: iconSize,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -314,6 +384,25 @@ class LocalReviewImage extends ConsumerWidget {
         gaplessPlayback: true,
         errorBuilder: (_, _, _) => _placeholder(),
       ),
+    );
+  }
+
+  Widget _videoPlaceholder() {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: const Color(0xFF232B27),
+        borderRadius: borderRadius,
+      ),
+      alignment: Alignment.center,
+      child: showVideoBadge
+          ? const SizedBox.shrink()
+          : const Icon(
+              Icons.videocam_rounded,
+              color: Colors.white70,
+              size: 28,
+            ),
     );
   }
 

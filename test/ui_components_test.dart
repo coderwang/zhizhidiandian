@@ -1,10 +1,15 @@
+import 'dart:io';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zhizhidiandian/core/utils/media_storage_service.dart';
 import 'package:zhizhidiandian/core/utils/price_input_formatter.dart';
+import 'package:zhizhidiandian/core/widgets/gentle_media_widgets.dart';
 import 'package:zhizhidiandian/core/widgets/gentle_overlays.dart';
 import 'package:zhizhidiandian/core/widgets/gentle_toast.dart';
 import 'package:zhizhidiandian/core/widgets/gentle_widgets.dart';
 import 'package:zhizhidiandian/data/models/review_model.dart';
+import 'package:zhizhidiandian/providers/app_providers.dart';
 
 void main() {
   tearDown(GentleToast.clearAll);
@@ -176,6 +181,128 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(rating, 0.0);
+    });
+
+    testWidgets('showMediaSourceSheet presents photo, video, and camera options',
+        (tester) async {
+      MediaPickAction? chosen;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              body: Center(
+                child: FilledButton(
+                  onPressed: () async {
+                    chosen = await showMediaSourceSheet(ctx, remainingSlots: 7);
+                  },
+                  child: const Text('打开选择框'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('打开选择框'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('选择照片'), findsOneWidget);
+      expect(find.text('选择视频'), findsOneWidget);
+      expect(find.text('拍照'), findsOneWidget);
+      expect(find.textContaining('还可添加 7 个'), findsOneWidget);
+
+      await tester.tap(find.text('选择视频'));
+      await tester.pumpAndSettle();
+      expect(chosen, MediaPickAction.video);
+    });
+
+    testWidgets(
+        'ReorderableMediaStrip renders video play badge, opens preview on tap, and enforces 9-item max',
+        (tester) async {
+      final tempDir = Directory.systemTemp.createTempSync('zzdd_strip_');
+      addTearDown(() {
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+
+      final items = <String>[
+        'review_images/v1.mp4',
+        'review_images/p1.jpg',
+      ];
+      int? previewedIdx;
+      var addTapped = false;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            mediaStorageProvider.overrideWithValue(
+              MediaStorageService(rootDirOverride: tempDir),
+            ),
+          ],
+          child: MaterialApp(
+            home: StatefulBuilder(
+              builder: (ctx, setState) => Scaffold(
+                body: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: ReorderableMediaStrip(
+                    mediaPaths: items,
+                    loading: false,
+                    onAddTap: () => addTapped = true,
+                    onPreviewTap: (i) => previewedIdx = i,
+                    onReorder: (oldIndex, newIndex) {
+                      setState(() {
+                        final moved = items.removeAt(oldIndex);
+                        items.insert(newIndex, moved);
+                      });
+                    },
+                    onRemove: (i) => setState(() => items.removeAt(i)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 首位视频显示封面角标和播放角标，点击缩略图触发预览
+      expect(find.text('封面'), findsOneWidget);
+      expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+      expect(find.text('照片/视频'), findsOneWidget);
+      expect(find.text('2/9'), findsOneWidget);
+
+      await tester.tap(find.byType(LocalReviewImage).first);
+      await tester.pumpAndSettle();
+      expect(previewedIdx, 0);
+
+      await tester.tap(find.text('照片/视频'));
+      await tester.pumpAndSettle();
+      expect(addTapped, isTrue);
+
+      // 达到 9 个上限时自动隐藏添加按钮
+      final fullItems = List.generate(9, (i) => 'review_images/p$i.jpg');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            mediaStorageProvider.overrideWithValue(
+              MediaStorageService(rootDirOverride: tempDir),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: ReorderableMediaStrip(
+                mediaPaths: fullItems,
+                loading: false,
+                onAddTap: () {},
+                onPreviewTap: (_) {},
+                onReorder: (_, _) {},
+                onRemove: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('照片/视频'), findsNothing);
     });
   });
 }

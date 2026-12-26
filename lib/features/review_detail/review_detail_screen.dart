@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/utils/media_storage_service.dart';
 import '../../core/widgets/gentle_overlays.dart';
 import '../../core/widgets/gentle_toast.dart';
 import '../../core/widgets/gentle_widgets.dart';
@@ -334,34 +335,43 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
                           bottom: 10,
                           left: 12,
                           child: IgnorePointer(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.42),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.zoom_in_rounded,
-                                    color: Colors.white,
-                                    size: 13,
+                            child: Builder(
+                              builder: (context) {
+                                final isVideo = MediaStorageService.isVideoPath(
+                                  review.images[safeImageIdx].relativePath,
+                                );
+                                return Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
                                   ),
-                                  SizedBox(width: 3),
-                                  Text(
-                                    '点击大图',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w500,
-                                    ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.42),
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
-                                ],
-                              ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        isVideo
+                                            ? Icons.play_circle_outline_rounded
+                                            : Icons.zoom_in_rounded,
+                                        color: Colors.white,
+                                        size: 13,
+                                      ),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        isVideo ? '点击播放视频' : '点击大图',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
                             ),
                           ),
                         ),

@@ -1,10 +1,11 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/utils/media_storage_service.dart';
 import '../../core/utils/price_input_formatter.dart';
+import '../../core/widgets/gentle_media_widgets.dart';
 import '../../core/widgets/gentle_overlays.dart';
 import '../../core/widgets/gentle_toast.dart';
 import '../../core/widgets/gentle_widgets.dart';
@@ -13,6 +14,7 @@ import '../../data/models/review_model.dart';
 import '../../data/models/shop_model.dart';
 import '../../data/models/wishlist_model.dart';
 import '../../providers/app_providers.dart';
+import '../review_detail/widgets/photo_gallery_screen.dart';
 
 class ReviewEditorScreen extends ConsumerStatefulWidget {
   const ReviewEditorScreen({
@@ -237,38 +239,57 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
     }
   }
 
-  Future<void> _pickImages(ImageSource source) async {
+  Future<void> _addMedia() async {
     if (_pickingImage) return;
+    final remaining = MediaStorageService.maxMediaCount - _imagePaths.length;
+    if (remaining <= 0) {
+      GentleToast.warning(
+        context,
+        '照片与视频合计最多上传 ${MediaStorageService.maxMediaCount} 个',
+      );
+      return;
+    }
+    final action = await showMediaSourceSheet(
+      context,
+      remainingSlots: remaining,
+    );
+    if (action == null || !mounted) return;
+
     setState(() => _pickingImage = true);
     try {
       final storage = ref.read(mediaStorageProvider);
-      if (source == ImageSource.gallery) {
-        final picked = await _imagePicker.pickMultiImage(imageQuality: 90);
-        for (final xFile in picked) {
-          final relPath = await storage.saveCompressedImage(xFile.path);
-          if (mounted) {
-            setState(() => _imagePaths.add(relPath));
-          }
-        }
-      } else {
-        final xFile = await _imagePicker.pickImage(
-          source: ImageSource.camera,
-          imageQuality: 90,
-        );
-        if (xFile != null) {
-          final relPath = await storage.saveCompressedImage(xFile.path);
-          if (mounted) {
-            setState(() => _imagePaths.add(relPath));
-          }
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        GentleToast.error(context, '选择图片失败：$e');
+      final added = await pickAndStoreMedia(
+        context: context,
+        action: action,
+        imagePicker: _imagePicker,
+        storage: storage,
+        remainingSlots: remaining,
+      );
+      if (added.isNotEmpty && mounted) {
+        setState(() => _imagePaths.addAll(added));
       }
     } finally {
       if (mounted) setState(() => _pickingImage = false);
     }
+  }
+
+  void _previewMedia(int index) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PhotoGalleryScreen(
+          relativePaths: List<String>.from(_imagePaths),
+          initialIndex: index,
+          onSetAsCover: (selectedIdx) {
+            if (selectedIdx <= 0 || selectedIdx >= _imagePaths.length) return;
+            setState(() {
+              final moved = _imagePaths.removeAt(selectedIdx);
+              _imagePaths.insert(0, moved);
+            });
+            GentleToast.success(context, '已设为封面');
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _pickDate() async {
@@ -888,168 +909,29 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                   const _SectionHeading(
                     icon: Icons.photo_camera_outlined,
                     title: '商品信息与地点',
-                    subtitle: '长按图片可拖拽排序，首图自动为封面',
+                    subtitle: '点击预览大图/视频，长按拖拽排序，首项为封面',
                   ),
                   const SizedBox(height: 12),
 
-                  // 图片列表（支持横向长按拖拽排序 + 底部固定相册/拍照按钮）
-                  SizedBox(
-                    height: 94,
-                    child: ReorderableListView.builder(
-                      scrollDirection: Axis.horizontal,
-                      buildDefaultDragHandles: false,
-                      itemCount: _imagePaths.length,
-                      onReorderStart: (_) => HapticFeedback.mediumImpact(),
-                      onReorderItem: (oldIndex, newIndex) {
-                        setState(() {
-                          final moved = _imagePaths.removeAt(oldIndex);
-                          _imagePaths.insert(newIndex, moved);
-                        });
-                        HapticFeedback.selectionClick();
-                        if (newIndex == 0 && oldIndex != 0) {
-                          GentleToast.success(context, '已调整为封面图');
-                        }
-                      },
-                      proxyDecorator: (child, index, animation) {
-                        return AnimatedBuilder(
-                          animation: animation,
-                          builder: (context, child) {
-                            final t = Curves.easeOutCubic.transform(
-                              animation.value,
-                            );
-                            return Transform.scale(
-                              scale: 1.0 + 0.06 * t,
-                              child: Material(
-                                color: Colors.transparent,
-                                elevation: 6 * t,
-                                borderRadius: BorderRadius.circular(14),
-                                child: child,
-                              ),
-                            );
-                          },
-                          child: child,
-                        );
-                      },
-                      footer: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _AddPhotoTile(
-                            icon: Icons.photo_library_outlined,
-                            label: '相册',
-                            loading: _pickingImage,
-                            onTap: () => _pickImages(ImageSource.gallery),
-                          ),
-                          const SizedBox(width: 8),
-                          _AddPhotoTile(
-                            icon: Icons.camera_alt_outlined,
-                            label: '拍照',
-                            loading: _pickingImage,
-                            onTap: () => _pickImages(ImageSource.camera),
-                          ),
-                        ],
-                      ),
-                      itemBuilder: (context, idx) {
-                        final relPath = _imagePaths[idx];
-                        return ReorderableDelayedDragStartListener(
-                          key: ValueKey(relPath),
-                          index: idx,
-                          child: Container(
-                            margin: const EdgeInsets.only(right: 10),
-                            child: Stack(
-                              children: [
-                                GestureDetector(
-                                  onTap: idx == 0
-                                      ? null
-                                      : () {
-                                          setState(() {
-                                            final promoted =
-                                                _imagePaths.removeAt(idx);
-                                            _imagePaths.insert(0, promoted);
-                                          });
-                                          GentleToast.success(
-                                            context,
-                                            '已设为封面图',
-                                          );
-                                        },
-                                  child: LocalReviewImage(
-                                    relativePath: relPath,
-                                    width: 90,
-                                    height: 90,
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                ),
-                                if (idx == 0)
-                                  Positioned(
-                                    bottom: 4,
-                                    left: 4,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.primary
-                                            .withValues(alpha: 0.92),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: const Text(
-                                        '封面',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                  )
-                                else if (_imagePaths.length > 1)
-                                  Positioned(
-                                    bottom: 4,
-                                    left: 4,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 4,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color:
-                                            Colors.black.withValues(alpha: 0.45),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: const Icon(
-                                        Icons.drag_indicator_rounded,
-                                        size: 12,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                Positioned(
-                                  top: 4,
-                                  right: 4,
-                                  child: GestureDetector(
-                                    onTap: () => setState(
-                                      () => _imagePaths.removeAt(idx),
-                                    ),
-                                    child: Container(
-                                      padding: const EdgeInsets.all(3),
-                                      decoration: BoxDecoration(
-                                        color:
-                                            Colors.black.withValues(alpha: 0.55),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: const Icon(
-                                        Icons.close_rounded,
-                                        size: 14,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
+                  // 照片与视频列表（合计最多 9 个，支持长按拖拽排序、点击全屏预览）
+                  ReorderableMediaStrip(
+                    mediaPaths: _imagePaths,
+                    maxCount: MediaStorageService.maxMediaCount,
+                    itemSize: 90,
+                    loading: _pickingImage,
+                    onAddTap: _addMedia,
+                    onPreviewTap: _previewMedia,
+                    onReorder: (oldIndex, newIndex) {
+                      setState(() {
+                        final moved = _imagePaths.removeAt(oldIndex);
+                        _imagePaths.insert(newIndex, moved);
+                      });
+                      if (newIndex == 0 && oldIndex != 0) {
+                        GentleToast.success(context, '已调整为封面');
+                      }
+                    },
+                    onRemove: (idx) => setState(
+                      () => _imagePaths.removeAt(idx),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -1535,52 +1417,6 @@ class _SectionHeading extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _AddPhotoTile extends StatelessWidget {
-  const _AddPhotoTile({
-    required this.icon,
-    required this.label,
-    required this.loading,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool loading;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: loading ? null : onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        width: 82,
-        height: 90,
-        decoration: BoxDecoration(
-          color: AppColors.surfaceSoft,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: AppColors.primaryDark, size: 22),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.textSecondary,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

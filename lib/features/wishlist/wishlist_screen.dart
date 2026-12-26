@@ -8,6 +8,7 @@ import '../../core/widgets/gentle_widgets.dart';
 import '../../data/models/wishlist_model.dart';
 import '../../providers/app_providers.dart';
 import '../review_detail/review_detail_screen.dart';
+import '../review_detail/widgets/photo_gallery_screen.dart';
 import '../review_editor/review_editor_screen.dart';
 import 'wishlist_editor_screen.dart';
 
@@ -512,11 +513,23 @@ class _WishlistCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (hasImage)
-                    LocalReviewImage(
-                      relativePath: item.images.first,
-                      width: 72,
-                      height: 72,
-                      borderRadius: BorderRadius.circular(14),
+                    GestureDetector(
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => PhotoGalleryScreen(
+                              relativePaths: item.images,
+                              initialIndex: 0,
+                            ),
+                          ),
+                        );
+                      },
+                      child: LocalReviewImage(
+                        relativePath: item.images.first,
+                        width: 72,
+                        height: 72,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                     )
                   else
                     Container(
