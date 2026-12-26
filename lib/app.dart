@@ -7,6 +7,7 @@ import 'core/widgets/gentle_toast.dart';
 import 'features/discover/discover_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/settings/settings_screen.dart';
+import 'features/wishlist/wishlist_screen.dart';
 import 'providers/app_providers.dart';
 
 class ZhizhidiandianApp extends ConsumerWidget {
@@ -45,6 +46,7 @@ class _MainShellState extends State<MainShell> {
   static const _pages = [
     HomeScreen(),
     DiscoverScreen(),
+    WishlistScreen(),
     SettingsScreen(),
   ];
 
@@ -72,6 +74,11 @@ class _MainShellState extends State<MainShell> {
               icon: Icon(Icons.insights_outlined),
               selectedIcon: Icon(Icons.insights_rounded),
               label: '发现',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.bookmark_border_rounded),
+              selectedIcon: Icon(Icons.bookmark_rounded),
+              label: '心愿单',
             ),
             NavigationDestination(
               icon: Icon(Icons.tune_outlined),

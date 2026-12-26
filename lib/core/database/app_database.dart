@@ -6,7 +6,7 @@ class AppDatabase {
   AppDatabase._();
 
   static const String dbFileName = 'zhizhidiandian.db';
-  static const int dbVersion = 1;
+  static const int dbVersion = 3;
 
   static Database? _instance;
 
@@ -40,7 +40,49 @@ class AppDatabase {
             await _seedDefaultCategories(db);
           }
         },
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            await db.execute(
+              'ALTER TABLE reviews ADD COLUMN source_review_id TEXT',
+            );
+            await db.execute(
+              'CREATE INDEX IF NOT EXISTS idx_reviews_source ON reviews(source_review_id)',
+            );
+          }
+          if (oldVersion < 3) {
+            await _createWishlistTable(db);
+          }
+        },
       ),
+    );
+  }
+
+  static Future<void> _createWishlistTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS wishlist_items (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL DEFAULT 'place',
+        title TEXT NOT NULL,
+        category_id TEXT,
+        priority TEXT NOT NULL DEFAULT 'normal',
+        shop_or_brand TEXT NOT NULL DEFAULT '',
+        area TEXT NOT NULL DEFAULT '',
+        location_or_channel TEXT NOT NULL DEFAULT '',
+        budget REAL,
+        note TEXT NOT NULL DEFAULT '',
+        images_json TEXT NOT NULL DEFAULT '[]',
+        is_completed INTEGER NOT NULL DEFAULT 0,
+        completed_at INTEGER,
+        linked_review_id TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_wishlist_completed ON wishlist_items(is_completed, updated_at DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_wishlist_type ON wishlist_items(type)',
     );
   }
 
@@ -83,6 +125,7 @@ class AppDatabase {
         sub_scores_json TEXT NOT NULL DEFAULT '{}',
         note TEXT NOT NULL DEFAULT '',
         is_draft INTEGER NOT NULL DEFAULT 0,
+        source_review_id TEXT,
         visited_at INTEGER NOT NULL,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
@@ -122,11 +165,16 @@ class AppDatabase {
       'CREATE INDEX idx_reviews_visited ON reviews(visited_at DESC)',
     );
     await db.execute(
+      'CREATE INDEX idx_reviews_source ON reviews(source_review_id)',
+    );
+    await db.execute(
       'CREATE INDEX idx_review_images_review ON review_images(review_id)',
     );
     await db.execute(
       'CREATE INDEX idx_review_followups_review ON review_followups(review_id)',
     );
+
+    await _createWishlistTable(db);
   }
 
   static Future<void> _seedDefaultCategories(Database db) async {

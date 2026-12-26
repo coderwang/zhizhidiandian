@@ -11,6 +11,7 @@ import '../../core/widgets/gentle_widgets.dart';
 import '../../data/models/category_model.dart';
 import '../../data/models/review_model.dart';
 import '../../data/models/shop_model.dart';
+import '../../data/models/wishlist_model.dart';
 import '../../providers/app_providers.dart';
 
 class ReviewEditorScreen extends ConsumerStatefulWidget {
@@ -19,11 +20,13 @@ class ReviewEditorScreen extends ConsumerStatefulWidget {
     this.existingReview,
     this.initialCategoryId,
     this.initialShop,
+    this.sourceWishlistItem,
   });
 
   final ReviewModel? existingReview;
   final String? initialCategoryId;
   final ShopModel? initialShop;
+  final WishlistItemModel? sourceWishlistItem;
 
   @override
   ConsumerState<ReviewEditorScreen> createState() => _ReviewEditorScreenState();
@@ -103,6 +106,7 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
   void initState() {
     super.initState();
     final existing = widget.existingReview;
+    final wish = widget.sourceWishlistItem;
     if (existing != null) {
       _selectedCategoryId = existing.categoryId;
       _linkedShopId = existing.shopId;
@@ -123,6 +127,19 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
       _complaints = [...existing.complaints];
       _subScores = {...existing.subScores};
       _noteCtrl.text = existing.note;
+    } else if (wish != null) {
+      _selectedCategoryId = wish.categoryId ?? widget.initialCategoryId;
+      _productCtrl.text = wish.title;
+      _shopNameCtrl.text = wish.shopOrBrand;
+      _shopAreaCtrl.text = wish.area;
+      _shopAddressCtrl.text = wish.locationOrChannel;
+      if (wish.budget != null) {
+        _priceCtrl.text = wish.budget == wish.budget!.roundToDouble()
+            ? wish.budget!.toInt().toString()
+            : wish.budget!.toStringAsFixed(2);
+      }
+      _imagePaths = [...wish.images];
+      _noteCtrl.text = wish.note;
     } else {
       _selectedCategoryId = widget.initialCategoryId;
       if (widget.initialShop != null) {
@@ -156,13 +173,17 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
     }
 
     final hasProduct = _productCtrl.text.trim().isNotEmpty;
+    final isEditingPublished =
+        widget.existingReview != null && !widget.existingReview!.isDraft;
     final choice = await showGentleDialog<String>(
       context: context,
       icon: Icons.edit_note_rounded,
       iconBgColor: AppColors.starBg,
       iconColor: const Color(0xFFB5722B),
       title: '还有未保存的点评内容',
-      message: '直接返回会丢失刚才填写的文字和照片，要先把它们存到草稿箱吗？',
+      message: isEditingPublished
+          ? '直接返回会丢失刚才的修改，要先把本次修改暂存到草稿箱吗？（原已发布点评会保留不变）'
+          : '直接返回会丢失刚才填写的文字和照片，要先把它们存到草稿箱吗？',
       actions: [
         if (hasProduct)
           const GentleDialogAction(
@@ -184,6 +205,35 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
       Navigator.of(context).pop();
     } else if (choice == 'draft' && mounted) {
       await _save(asDraft: true);
+    }
+  }
+
+  Future<void> _deleteCurrentDraft() async {
+    final draft = widget.existingReview;
+    if (draft == null || !draft.isDraft) return;
+    final isLinked = draft.sourceReviewId != null;
+    final ok = await showGentleDialog<bool>(
+      context: context,
+      icon: Icons.delete_outline_rounded,
+      iconBgColor: AppColors.complaintBg,
+      iconColor: AppColors.complaintFg,
+      title: '删除这条草稿？',
+      message: isLinked
+          ? '确定要删除「${draft.productName}」的编辑草稿吗？原已发布点评不会被影响。'
+          : '确定要删除草稿「${draft.productName}」吗？删除后无法恢复。',
+      actions: const [
+        GentleDialogAction(label: '取消', value: false),
+        GentleDialogAction(label: '确认删除', value: true, isDestructive: true),
+      ],
+    );
+    if (ok == true) {
+      await ref.read(reviewRepositoryProvider).deleteReview(draft.id);
+      ref.read(dataRevisionProvider.notifier).bump();
+      if (mounted) {
+        _allowPop = true;
+        GentleToast.show(context, '草稿已删除');
+        Navigator.of(context).pop(true);
+      }
     }
   }
 
@@ -282,6 +332,47 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
       return;
     }
 
+    final repo = ref.read(reviewRepositoryProvider);
+    final existing = widget.existingReview;
+
+    // 发布草稿时，如果关联了仍存在的已发布点评，先弹窗让用户选择覆盖或新发布
+    String? publishMode;
+    ReviewModel? linkedPublished;
+    if (!asDraft &&
+        existing != null &&
+        existing.isDraft &&
+        existing.sourceReviewId != null) {
+      final candidate = await repo.getReviewById(existing.sourceReviewId!);
+      if (candidate != null && !candidate.isDraft) {
+        linkedPublished = candidate;
+        if (!mounted) return;
+        publishMode = await showGentleDialog<String>(
+          context: context,
+          icon: Icons.publish_rounded,
+          iconBgColor: AppColors.primarySoft,
+          iconColor: AppColors.primaryDark,
+          title: '如何发布这条草稿？',
+          message:
+              '这条草稿关联了已发布的「${candidate.productName}」，请选择覆盖原点评，还是作为一条新点评发布。',
+          actions: const [
+            GentleDialogAction(
+              label: '覆盖原点评',
+              value: 'overwrite',
+              isPrimary: true,
+            ),
+            GentleDialogAction(
+              label: '作为新点评发布',
+              value: 'publish_new',
+            ),
+            GentleDialogAction(label: '取消', value: 'cancel'),
+          ],
+        );
+        if (!mounted || publishMode == null || publishMode == 'cancel') {
+          return;
+        }
+      }
+    }
+
     setState(() => _saving = true);
     try {
       final parsedPrice = _priceCtrl.text.trim().isEmpty
@@ -303,10 +394,16 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
         cleanSubScores.putIfAbsent(entry.key, () => entry.value);
       }
 
-      await ref.read(reviewRepositoryProvider).saveReview(
-            id: widget.existingReview?.id,
+      final resolvedShopName = shopName.isEmpty ? '未命名店铺' : shopName;
+      late final String successMessage;
+
+      if (asDraft) {
+        if (existing != null && !existing.isDraft) {
+          // 已发布点评存入草稿：保留原已发布点评，另建/更新关联草稿
+          await repo.saveDraftForPublishedReview(
+            sourceReviewId: existing.id,
             categoryId: categoryId,
-            shopName: shopName.isEmpty ? '未命名店铺' : shopName,
+            shopName: resolvedShopName,
             shopArea: _shopAreaCtrl.text.trim(),
             shopAddress: _shopAddressCtrl.text.trim(),
             existingShopId: _linkedShopId,
@@ -318,15 +415,116 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
             complaints: _complaints,
             subScores: cleanSubScores,
             note: _noteCtrl.text.trim(),
-            isDraft: asDraft,
             visitedAt: _visitedAt,
             imageRelativePaths: _imagePaths,
           );
+          successMessage = '已存入草稿箱，原点评保持不变';
+        } else {
+          // 新建草稿或更新已有草稿（保留原有的 sourceReviewId 关联）
+          await repo.saveReview(
+            id: existing?.id,
+            categoryId: categoryId,
+            shopName: resolvedShopName,
+            shopArea: _shopAreaCtrl.text.trim(),
+            shopAddress: _shopAddressCtrl.text.trim(),
+            existingShopId: _linkedShopId,
+            productName: productName,
+            price: parsedPrice,
+            rating: _rating,
+            verdict: _verdict,
+            praises: _praises,
+            complaints: _complaints,
+            subScores: cleanSubScores,
+            note: _noteCtrl.text.trim(),
+            isDraft: true,
+            sourceReviewId: existing?.sourceReviewId,
+            visitedAt: _visitedAt,
+            imageRelativePaths: _imagePaths,
+          );
+          successMessage = existing != null ? '草稿已更新' : '已保存到草稿箱';
+        }
+      } else {
+        if (existing != null &&
+            existing.isDraft &&
+            publishMode == 'overwrite' &&
+            linkedPublished != null) {
+          await repo.publishDraftOverwrite(
+            draftId: existing.id,
+            targetReviewId: linkedPublished.id,
+            categoryId: categoryId,
+            shopName: resolvedShopName,
+            shopArea: _shopAreaCtrl.text.trim(),
+            shopAddress: _shopAddressCtrl.text.trim(),
+            existingShopId: _linkedShopId,
+            productName: productName,
+            price: parsedPrice,
+            rating: _rating,
+            verdict: _verdict,
+            praises: _praises,
+            complaints: _complaints,
+            subScores: cleanSubScores,
+            note: _noteCtrl.text.trim(),
+            visitedAt: _visitedAt,
+            imageRelativePaths: _imagePaths,
+          );
+          successMessage = '已覆盖更新原点评';
+        } else if (existing != null && existing.isDraft) {
+          await repo.publishDraftAsNew(
+            draftId: existing.id,
+            categoryId: categoryId,
+            shopName: resolvedShopName,
+            shopArea: _shopAreaCtrl.text.trim(),
+            shopAddress: _shopAddressCtrl.text.trim(),
+            existingShopId: _linkedShopId,
+            productName: productName,
+            price: parsedPrice,
+            rating: _rating,
+            verdict: _verdict,
+            praises: _praises,
+            complaints: _complaints,
+            subScores: cleanSubScores,
+            note: _noteCtrl.text.trim(),
+            visitedAt: _visitedAt,
+            imageRelativePaths: _imagePaths,
+          );
+          successMessage =
+              publishMode == 'publish_new' ? '已作为新点评发布' : '点评已发布到本地';
+        } else {
+          final saved = await repo.saveReview(
+            id: existing?.id,
+            categoryId: categoryId,
+            shopName: resolvedShopName,
+            shopArea: _shopAreaCtrl.text.trim(),
+            shopAddress: _shopAddressCtrl.text.trim(),
+            existingShopId: _linkedShopId,
+            productName: productName,
+            price: parsedPrice,
+            rating: _rating,
+            verdict: _verdict,
+            praises: _praises,
+            complaints: _complaints,
+            subScores: cleanSubScores,
+            note: _noteCtrl.text.trim(),
+            isDraft: false,
+            visitedAt: _visitedAt,
+            imageRelativePaths: _imagePaths,
+          );
+          if (widget.sourceWishlistItem != null) {
+            await repo.markWishlistCompleted(
+              widget.sourceWishlistItem!.id,
+              linkedReviewId: saved.id,
+            );
+            successMessage = '点评已记录，心愿已标记为实现';
+          } else {
+            successMessage = '点评已记录到本地';
+          }
+        }
+      }
 
       ref.read(dataRevisionProvider.notifier).bump();
       if (mounted) {
         _allowPop = true;
-        GentleToast.success(context, asDraft ? '已保存到草稿箱' : '点评已记录到本地');
+        GentleToast.success(context, successMessage);
         Navigator.of(context).pop(true);
       }
     } finally {
@@ -339,6 +537,10 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
     final categories = ref.watch(categoriesProvider).asData?.value ?? [];
     final shops = ref.watch(shopsProvider).asData?.value ?? [];
     final areas = ref.watch(distinctAreasProvider).asData?.value ?? [];
+    final isEditingDraft = widget.existingReview?.isDraft == true;
+    final isLinkedDraft =
+        isEditingDraft && widget.existingReview?.sourceReviewId != null;
+    final fromWishlist = widget.sourceWishlistItem;
 
     if (_selectedCategoryId == null && categories.isNotEmpty) {
       _selectedCategoryId = categories.first.id;
@@ -367,8 +569,18 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
       },
       child: Scaffold(
       appBar: AppBar(
-        title: Text(widget.existingReview == null ? '写一条新点评' : '编辑点评'),
+        title: Text(
+          widget.existingReview == null
+              ? '写一条新点评'
+              : (isEditingDraft ? '编辑草稿' : '编辑点评'),
+        ),
         actions: [
+          if (isEditingDraft)
+            IconButton(
+              tooltip: '删除草稿',
+              onPressed: _saving ? null : _deleteCurrentDraft,
+              icon: const Icon(Icons.delete_outline_rounded, size: 21),
+            ),
           TextButton(
             onPressed: _saving ? null : () => _save(asDraft: true),
             child: const Text('存草稿'),
@@ -379,6 +591,72 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
         children: [
+          if (fromWishlist != null) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.praiseBg.withValues(alpha: 0.78),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppColors.praiseFg.withValues(alpha: 0.28),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.bookmark_added_outlined,
+                    size: 16,
+                    color: AppColors.praiseFg,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '来自心愿单「${fromWishlist.title}」，发布后自动标记为已实现',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.praiseFg,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ] else if (isLinkedDraft) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.primarySoft.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppColors.primary.withValues(alpha: 0.3),
+                ),
+              ),
+              child: const Row(
+                children: [
+                  Icon(
+                    Icons.link_rounded,
+                    size: 16,
+                    color: AppColors.primaryDark,
+                  ),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '此草稿关联了已发布点评，发布时可选择覆盖原点评或作为新点评发布',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.primaryDark,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+
           // 1. 核心速记区
           GentleSectionCard(
             child: Column(
@@ -1177,7 +1455,11 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                           ),
                         )
                       : const Icon(Icons.check_rounded, size: 19),
-                  label: Text(_saving ? '保存中...' : '完成并保存'),
+                  label: Text(
+                    isEditingDraft
+                        ? (_saving ? '发布中...' : '发布点评')
+                        : (_saving ? '保存中...' : '完成并保存'),
+                  ),
                 ),
               ),
             ],

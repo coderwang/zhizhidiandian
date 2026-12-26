@@ -17,7 +17,6 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
   double? _minRating;
   late TextEditingController _maxPriceCtrl;
   late TextEditingController _areaCtrl;
-  late bool _draftsOnly;
   late ReviewSortBy _sortBy;
 
   @override
@@ -30,7 +29,6 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
       text: f.maxPrice != null ? f.maxPrice!.toStringAsFixed(0) : '',
     );
     _areaCtrl = TextEditingController(text: f.area);
-    _draftsOnly = f.draftsOnly;
     _sortBy = f.sortBy;
   }
 
@@ -52,7 +50,6 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
             maxPrice: parsedPrice,
             clearMaxPrice: parsedPrice == null,
             area: _areaCtrl.text.trim(),
-            draftsOnly: _draftsOnly,
             sortBy: _sortBy,
           ),
         );
@@ -65,7 +62,6 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
       _minRating = null;
       _maxPriceCtrl.clear();
       _areaCtrl.clear();
-      _draftsOnly = false;
       _sortBy = ReviewSortBy.latest;
     });
   }
@@ -125,9 +121,23 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
               children: ReviewSortBy.values.map((sort) {
                 final selected = _sortBy == sort;
                 return ChoiceChip(
+                  showCheckmark: false,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   visualDensity: const VisualDensity(horizontal: 0, vertical: -1),
-                  label: Text(sort.label),
+                  selectedColor: AppColors.primarySoft,
+                  side: BorderSide(
+                    color: selected ? AppColors.primary : AppColors.border,
+                    width: selected ? 1.3 : 1,
+                  ),
+                  label: Text(
+                    sort.label,
+                    style: TextStyle(
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected
+                          ? AppColors.primaryDark
+                          : AppColors.textPrimary,
+                    ),
+                  ),
                   selected: selected,
                   onSelected: (_) => setState(() => _sortBy = sort),
                 );
@@ -136,7 +146,7 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
             const SizedBox(height: 16),
 
             // 态度标签（红黑榜）
-            const _FilterLabel('态度标签（红黑榜 / 心愿单）'),
+            const _FilterLabel('态度标签（红黑榜）'),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -144,12 +154,22 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
               children: ReviewVerdict.values.map((v) {
                 final selected = _verdicts.contains(v);
                 return FilterChip(
+                  showCheckmark: false,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   visualDensity: const VisualDensity(horizontal: 0, vertical: -1),
-                  label: Text(v.label),
-                  selected: selected,
                   selectedColor: v.bgColor,
-                  checkmarkColor: v.fgColor,
+                  side: BorderSide(
+                    color: selected ? v.fgColor : AppColors.border,
+                    width: selected ? 1.3 : 1,
+                  ),
+                  label: Text(
+                    v.label,
+                    style: TextStyle(
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected ? v.fgColor : AppColors.textPrimary,
+                    ),
+                  ),
+                  selected: selected,
                   onSelected: (val) {
                     setState(() {
                       if (val) {
@@ -173,9 +193,23 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
               children: [null, 3.0, 3.5, 4.0, 4.5].map((score) {
                 final selected = _minRating == score;
                 return ChoiceChip(
+                  showCheckmark: false,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   visualDensity: const VisualDensity(horizontal: 0, vertical: -1),
-                  label: Text(score == null ? '不限' : '${score.toStringAsFixed(1)}分以上'),
+                  selectedColor: AppColors.primarySoft,
+                  side: BorderSide(
+                    color: selected ? AppColors.primary : AppColors.border,
+                    width: selected ? 1.3 : 1,
+                  ),
+                  label: Text(
+                    score == null ? '不限' : '${score.toStringAsFixed(1)}分以上',
+                    style: TextStyle(
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected
+                          ? AppColors.primaryDark
+                          : AppColors.textPrimary,
+                    ),
+                  ),
                   selected: selected,
                   onSelected: (_) => setState(() => _minRating = score),
                 );
@@ -252,22 +286,7 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
               orElse: () => const SizedBox.shrink(),
             ),
 
-            const SizedBox(height: 12),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text(
-                '只看草稿箱',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-              ),
-              subtitle: const Text(
-                '查看之前随手记录、尚未补全的草稿',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-              ),
-              value: _draftsOnly,
-              onChanged: (v) => setState(() => _draftsOnly = v),
-            ),
-
-            const SizedBox(height: 14),
+            const SizedBox(height: 18),
             SizedBox(
               width: double.infinity,
               child: FilledButton(

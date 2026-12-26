@@ -7,6 +7,7 @@ import 'package:zhizhidiandian/core/utils/backup_service.dart';
 import 'package:zhizhidiandian/core/utils/formatters.dart';
 import 'package:zhizhidiandian/core/utils/media_storage_service.dart';
 import 'package:zhizhidiandian/data/models/review_model.dart';
+import 'package:zhizhidiandian/data/models/wishlist_model.dart';
 import 'package:zhizhidiandian/data/repositories/review_repository.dart';
 
 void main() {
@@ -280,6 +281,210 @@ void main() {
       await repo.deleteReview(r1.id);
       expect(await repo.getShopById(r1.shopId), isNull);
       expect(await repo.getShopById(r2.shopId), isNotNull);
+    });
+
+    test('linked draft keeps published review, supports overwrite & publish-as-new, and preserves follow-ups',
+        () async {
+      final cats = await repo.getCategories();
+      final published = await repo.saveReview(
+        categoryId: cats.first.id,
+        shopName: '森林烘焙',
+        productName: '抹茶可颂',
+        price: 22,
+        rating: 4.0,
+        verdict: ReviewVerdict.worthTrying,
+      );
+      // 添加追评，验证覆盖更新时不会误删追评
+      final fu = await repo.addFollowUp(
+        reviewId: published.id,
+        content: '刚出炉超级酥脆',
+      );
+
+      // 1. 将已发布点评存入草稿：原已发布点评保持不变，草稿与之关联
+      final draft = await repo.saveDraftForPublishedReview(
+        sourceReviewId: published.id,
+        categoryId: cats.first.id,
+        shopName: '森林烘焙',
+        productName: '抹茶可颂（修订版）',
+        price: 24,
+        rating: 4.5,
+        verdict: ReviewVerdict.mustBuyAgain,
+        note: '二刷涨价两块但更香',
+      );
+      expect(draft.isDraft, isTrue);
+      expect(draft.sourceReviewId, published.id);
+      expect(draft.id, isNot(published.id));
+
+      // 原已发布点评未被改动，且店铺点评列表不包含草稿
+      final originalStillThere = await repo.getReviewById(published.id);
+      expect(originalStillThere?.productName, '抹茶可颂');
+      expect(originalStillThere?.isDraft, isFalse);
+      expect((await repo.getReviews()).length, 1);
+      expect((await repo.getReviews(shopId: published.shopId)).length, 1);
+
+      // 草稿箱搜索仅返回草稿
+      expect((await repo.getDrafts()).length, 1);
+      expect((await repo.getDrafts(query: '修订版')).length, 1);
+      expect((await repo.getDrafts(query: '不存在的词')).isEmpty, isTrue);
+
+      // 通过原点评 ID 可查到关联草稿
+      final foundDraft = await repo.getDraftBySourceReviewId(published.id);
+      expect(foundDraft?.id, draft.id);
+
+      // 2. 选择「覆盖原点评」发布：原点评更新、追评保留、草稿删除
+      final overwritten = await repo.publishDraftOverwrite(
+        draftId: draft.id,
+        targetReviewId: published.id,
+        categoryId: cats.first.id,
+        shopName: '森林烘焙',
+        productName: '抹茶可颂（修订版）',
+        price: 24,
+        rating: 4.5,
+        verdict: ReviewVerdict.mustBuyAgain,
+      );
+      expect(overwritten.id, published.id);
+      expect(overwritten.productName, '抹茶可颂（修订版）');
+      expect(overwritten.isDraft, isFalse);
+      expect(overwritten.sourceReviewId, isNull);
+      expect(overwritten.followUps.length, 1);
+      expect(overwritten.followUps.first.id, fu.id);
+      expect(await repo.getDraftCount(), 0);
+      expect(await repo.getReviewById(draft.id), isNull);
+
+      // 3. 再次存草稿并选择「作为新点评发布」：原点评不变，新增一条已发布点评
+      final draft2 = await repo.saveDraftForPublishedReview(
+        sourceReviewId: published.id,
+        categoryId: cats.first.id,
+        shopName: '森林烘焙',
+        productName: '焙茶可颂',
+        price: 25,
+        rating: 5.0,
+        verdict: ReviewVerdict.amazing,
+      );
+      final publishedNew = await repo.publishDraftAsNew(
+        draftId: draft2.id,
+        categoryId: cats.first.id,
+        shopName: '森林烘焙',
+        productName: '焙茶可颂',
+        price: 25,
+        rating: 5.0,
+        verdict: ReviewVerdict.amazing,
+      );
+      expect(publishedNew.isDraft, isFalse);
+      expect(publishedNew.sourceReviewId, isNull);
+      expect((await repo.getReviews()).length, 2);
+      expect(await repo.getDraftCount(), 0);
+      expect((await repo.getReviewById(published.id))?.productName, '抹茶可颂（修订版）');
+
+      // 4. 删除已发布点评时，关联草稿自动解绑而不被误删
+      final draft3 = await repo.saveDraftForPublishedReview(
+        sourceReviewId: publishedNew.id,
+        categoryId: cats.first.id,
+        shopName: '森林烘焙',
+        productName: '焙茶可颂草稿',
+        rating: 4.5,
+        verdict: ReviewVerdict.worthTrying,
+      );
+      await repo.deleteReview(publishedNew.id);
+      final unlinkedDraft = await repo.getReviewById(draft3.id);
+      expect(unlinkedDraft, isNotNull);
+      expect(unlinkedDraft!.isDraft, isTrue);
+      expect(unlinkedDraft.sourceReviewId, isNull);
+    });
+
+    test('wishlist CRUD, priority ordering, completion, deletion, and ZIP backup roundtrip',
+        () async {
+      final cats = await repo.getCategories();
+      final w1 = await repo.saveWishlistItem(
+        type: WishlistType.place,
+        title: '小众书店咖啡',
+        categoryId: cats.first.id,
+        priority: WishlistPriority.casual,
+        shopOrBrand: '木叶书房',
+        area: '鼓楼',
+        budget: 45,
+        note: '周末看书发呆',
+      );
+      final w2 = await repo.saveWishlistItem(
+        type: WishlistType.item,
+        title: '降噪耳机',
+        priority: WishlistPriority.high,
+        shopOrBrand: 'Sony',
+        locationOrChannel: '官方旗舰店',
+        budget: 1899,
+      );
+
+      // 按优先级排序：超想去/必入排在前面
+      final pending = await repo.getWishlistItems(completed: false);
+      expect(pending.length, 2);
+      expect(pending.first.id, w2.id);
+
+      // 按类型与关键词过滤
+      final placesOnly = await repo.getWishlistItems(
+        completed: false,
+        type: WishlistType.place,
+      );
+      expect(placesOnly.length, 1);
+      expect(placesOnly.first.id, w1.id);
+
+      final searchRes = await repo.getWishlistItems(
+        completed: false,
+        query: '旗舰店',
+      );
+      expect(searchRes.length, 1);
+      expect(searchRes.first.id, w2.id);
+
+      // 标记完成并关联点评
+      final review = await repo.saveReview(
+        categoryId: cats.first.id,
+        shopName: '木叶书房',
+        productName: '小众书店咖啡',
+        rating: 4.5,
+        verdict: ReviewVerdict.worthTrying,
+      );
+      await repo.markWishlistCompleted(w1.id, linkedReviewId: review.id);
+
+      final counts = await repo.getWishlistCounts();
+      expect(counts.pending, 1);
+      expect(counts.completed, 1);
+
+      // 备份并还原到全新数据库，验证心愿单完整保留
+      final media1 = MediaStorageService(
+        rootDirOverride: Directory(p.join(tempDir.path, 'wish_app1')),
+      );
+      final backupZip = await BackupService(
+        repository: repo,
+        mediaStorage: media1,
+      ).createBackupZip(outputDir: tempDir);
+
+      final db2 = await AppDatabase.openAtPath(
+        p.join(tempDir.path, 'wish_restore.db'),
+        factory: databaseFactoryFfi,
+        seedDefaults: false,
+      );
+      final repo2 = ReviewRepository(db2);
+      final media2 = MediaStorageService(
+        rootDirOverride: Directory(p.join(tempDir.path, 'wish_app2')),
+      );
+      await BackupService(
+        repository: repo2,
+        mediaStorage: media2,
+      ).importBackupZip(backupZip);
+
+      final restoredCounts = await repo2.getWishlistCounts();
+      expect(restoredCounts.pending, 1);
+      expect(restoredCounts.completed, 1);
+      await db2.close();
+
+      // 删除已完成心愿不会影响原已发布点评
+      await repo.deleteWishlistItem(w1.id);
+      expect(await repo.getWishlistItemById(w1.id), isNull);
+      expect(await repo.getReviewById(review.id), isNotNull);
+
+      // 清空已实现
+      await repo.markWishlistCompleted(w2.id);
+      expect(await repo.clearCompletedWishlistItems(), 1);
+      expect((await repo.getWishlistCounts()).completed, 0);
     });
   });
 }

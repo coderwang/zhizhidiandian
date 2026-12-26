@@ -113,15 +113,16 @@ void main() {
       expect(find.text('选项乙'), findsOneWidget);
     });
 
-    test('ReviewVerdict contains 9 rich attitudes and keeps legacy keys compatible', () {
-      expect(ReviewVerdict.values.length, 9);
+    test('ReviewVerdict contains 8 rich attitudes and safely falls back legacy wishlist key', () {
+      expect(ReviewVerdict.values.length, 8);
       expect(ReviewVerdict.fromKey('amazing'), ReviewVerdict.amazing);
       expect(ReviewVerdict.fromKey('must_buy_again'), ReviewVerdict.mustBuyAgain);
       expect(ReviewVerdict.fromKey('good_value'), ReviewVerdict.goodValue);
       expect(ReviewVerdict.fromKey('occasional'), ReviewVerdict.occasional);
       expect(ReviewVerdict.fromKey('overpriced'), ReviewVerdict.overpriced);
       expect(ReviewVerdict.fromKey('avoid'), ReviewVerdict.avoid);
-      expect(ReviewVerdict.fromKey('wishlist'), ReviewVerdict.wishlist);
+      // 移除「心愿想去」后，旧数据中的 wishlist 键应安全回退，避免崩溃
+      expect(ReviewVerdict.fromKey('wishlist'), ReviewVerdict.worthTrying);
     });
   });
 }

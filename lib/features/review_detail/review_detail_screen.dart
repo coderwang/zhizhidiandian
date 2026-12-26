@@ -26,9 +26,48 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
   int _currentImageIdx = 0;
 
   Future<void> _openEdit(ReviewModel review) async {
+    ReviewModel target = review;
+    if (!review.isDraft) {
+      final repo = ref.read(reviewRepositoryProvider);
+      final linkedDraft = await repo.getDraftBySourceReviewId(review.id);
+      if (linkedDraft != null) {
+        if (!mounted) return;
+        final choice = await showGentleDialog<String>(
+          context: context,
+          icon: Icons.edit_note_rounded,
+          iconBgColor: AppColors.starBg,
+          iconColor: const Color(0xFFB5722B),
+          title: '发现未发布的编辑草稿',
+          message:
+              '这条点评在草稿箱里已有暂存记录（${AppFormatters.formatMonthDayTime(linkedDraft.updatedAt)}），要继续上次编辑，还是放弃原有编辑重新开始？',
+          actions: const [
+            GentleDialogAction(
+              label: '继续编辑',
+              value: 'continue',
+              isPrimary: true,
+            ),
+            GentleDialogAction(
+              label: '放弃原有编辑，重新编辑',
+              value: 'restart',
+              isDestructive: true,
+            ),
+            GentleDialogAction(label: '取消', value: 'cancel'),
+          ],
+        );
+        if (!mounted || choice == null || choice == 'cancel') return;
+        if (choice == 'continue') {
+          target = linkedDraft;
+        } else if (choice == 'restart') {
+          await repo.deleteReview(linkedDraft.id);
+          ref.read(dataRevisionProvider.notifier).bump();
+        }
+      }
+    }
+
+    if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ReviewEditorScreen(existingReview: review),
+        builder: (_) => ReviewEditorScreen(existingReview: target),
       ),
     );
     if (mounted) {

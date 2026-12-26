@@ -4,9 +4,9 @@ import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/gentle_widgets.dart';
 import '../../data/models/category_model.dart';
-import '../../data/models/review_model.dart';
 import '../../providers/app_providers.dart';
 import '../categories/categories_screen.dart';
+import '../drafts/drafts_screen.dart';
 import '../review_detail/review_detail_screen.dart';
 import '../review_editor/review_editor_screen.dart';
 import 'widgets/filter_bottom_sheet.dart';
@@ -46,6 +46,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
+  Future<void> _openDrafts() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const DraftsScreen(),
+      ),
+    );
+  }
+
   Future<void> _openCategories() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -73,13 +81,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Column(
+        title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('指指点点'),
+            Text('指指点点'),
             Text(
-              filter.draftsOnly ? '正在查看草稿箱' : '记录真实好物与避雷瞬间',
-              style: const TextStyle(
+              '记录真实好物与避雷瞬间',
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w400,
                 color: AppColors.textSecondary,
@@ -88,33 +96,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ],
         ),
         actions: [
-          if (draftCount > 0 || filter.draftsOnly)
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: TextButton.icon(
-                onPressed: () {
-                  ref
-                      .read(reviewFilterProvider.notifier)
-                      .toggleDraftsOnly(!filter.draftsOnly);
-                },
-                style: TextButton.styleFrom(
-                  backgroundColor:
-                      filter.draftsOnly ? AppColors.starBg : AppColors.surfaceSoft,
-                  foregroundColor: filter.draftsOnly
-                      ? const Color(0xFFB5722B)
-                      : AppColors.textSecondary,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                icon: const Icon(Icons.edit_note_rounded, size: 17),
-                label: Text(
-                  filter.draftsOnly ? '退出草稿' : '草稿 $draftCount',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: TextButton.icon(
+              onPressed: _openDrafts,
+              style: TextButton.styleFrom(
+                backgroundColor:
+                    draftCount > 0 ? AppColors.starBg : AppColors.surfaceSoft,
+                foregroundColor: draftCount > 0
+                    ? const Color(0xFFB5722B)
+                    : AppColors.textSecondary,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
+              icon: const Icon(Icons.edit_note_rounded, size: 17),
+              label: Text(
+                draftCount > 0 ? '草稿 $draftCount' : '草稿箱',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
             ),
+          ),
           IconButton(
             tooltip: isGrid ? '切换简洁清单' : '切换图文瀑布流',
             onPressed: () => ref.read(isGridViewProvider.notifier).toggle(),
@@ -192,19 +195,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           ),
 
-          const SizedBox(height: 8),
-
-          // 快捷红黑榜 / 心愿单切换条
-          SizedBox(
-            height: 32,
-            child: _QuickVerdictBar(
-              filter: filter,
-              onSelectVerdicts: (verdicts) => ref
-                  .read(reviewFilterProvider.notifier)
-                  .setQuickVerdictSet(verdicts),
-            ),
-          ),
-
           // 已启用高级筛选提示条
           if (filter.hasAdvancedFilter)
             Padding(
@@ -253,25 +243,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               data: (reviews) {
                 if (reviews.isEmpty) {
                   return GentleEmptyState(
-                    icon: filter.draftsOnly
-                        ? Icons.edit_note_rounded
-                        : Icons.spa_outlined,
-                    title: filter.draftsOnly
-                        ? '草稿箱已经清空啦'
-                        : (filter.query.isNotEmpty || filter.hasAdvancedFilter
-                            ? '没有找到匹配的点评'
-                            : '还没有记下第一笔点评'),
-                    subtitle: filter.draftsOnly
-                        ? '所有草稿都已发布或清理，返回看看正式点评吧。'
-                        : (filter.query.isNotEmpty || filter.hasAdvancedFilter
-                            ? '试试放宽筛选条件，或者换个关键词搜搜看。'
-                            : '遇到惊艳的好物或忍不住想吐槽的瞬间，随时记下来，建立只属于你的私人红黑榜。'),
-                    actionLabel: filter.draftsOnly ? '返回全部点评' : '记下第一条点评',
-                    onAction: filter.draftsOnly
-                        ? () => ref
-                            .read(reviewFilterProvider.notifier)
-                            .toggleDraftsOnly(false)
-                        : () => _openEditor(initialCategoryId: filter.categoryId),
+                    icon: Icons.spa_outlined,
+                    title: filter.query.isNotEmpty || filter.hasAdvancedFilter
+                        ? '没有找到匹配的点评'
+                        : '还没有记下第一笔点评',
+                    subtitle: filter.query.isNotEmpty || filter.hasAdvancedFilter
+                        ? '试试放宽筛选条件，或者换个关键词搜搜看。'
+                        : '遇到惊艳的好物或忍不住想吐槽的瞬间，随时记下来，建立只属于你的私人红黑榜。',
+                    actionLabel: '记下第一条点评',
+                    onAction: () =>
+                        _openEditor(initialCategoryId: filter.categoryId),
                   );
                 }
 
@@ -312,6 +293,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'home_fab',
         onPressed: () => _openEditor(initialCategoryId: filter.categoryId),
         icon: const Icon(Icons.edit_rounded),
         label: const Text(
@@ -324,7 +306,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   String _buildFilterSummary(dynamic filter) {
     final parts = <String>[];
-    if (filter.draftsOnly) parts.add('草稿箱');
     if (filter.verdicts.isNotEmpty) {
       parts.add(filter.verdicts.map((v) => v.shortLabel).join('/'));
     }
@@ -445,135 +426,6 @@ class _CategoryPill extends StatelessWidget {
                   fontSize: 13,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   color: selected ? AppColors.textPrimary : AppColors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _QuickVerdictBar extends StatelessWidget {
-  const _QuickVerdictBar({
-    required this.filter,
-    required this.onSelectVerdicts,
-  });
-
-  final ReviewFilter filter;
-  final ValueChanged<Set<ReviewVerdict>> onSelectVerdicts;
-
-  static const _redList = {
-    ReviewVerdict.amazing,
-    ReviewVerdict.mustBuyAgain,
-    ReviewVerdict.worthTrying,
-    ReviewVerdict.goodValue,
-  };
-  static const _avoidList = {ReviewVerdict.avoid};
-  static const _wishList = {ReviewVerdict.wishlist};
-
-  bool _sameSet(Set<ReviewVerdict> a, Set<ReviewVerdict> b) {
-    return a.length == b.length && a.containsAll(b);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isAll = !filter.draftsOnly && filter.verdicts.isEmpty;
-    final isRed = !filter.draftsOnly && _sameSet(filter.verdicts, _redList);
-    final isAvoid = !filter.draftsOnly && _sameSet(filter.verdicts, _avoidList);
-    final isWish = !filter.draftsOnly && _sameSet(filter.verdicts, _wishList);
-
-    return ListView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      children: [
-        _QuickVerdictChip(
-          label: '全部态度',
-          selected: isAll,
-          bgColor: AppColors.primarySoft,
-          fgColor: AppColors.primaryDark,
-          onTap: () => onSelectVerdicts(const {}),
-        ),
-        _QuickVerdictChip(
-          label: '红榜推荐',
-          icon: Icons.favorite_rounded,
-          selected: isRed,
-          bgColor: AppColors.praiseBg,
-          fgColor: AppColors.praiseFg,
-          onTap: () => onSelectVerdicts(isRed ? const {} : _redList),
-        ),
-        _QuickVerdictChip(
-          label: '拔草避雷',
-          icon: Icons.flash_off_rounded,
-          selected: isAvoid,
-          bgColor: AppColors.complaintBg,
-          fgColor: AppColors.complaintFg,
-          onTap: () => onSelectVerdicts(isAvoid ? const {} : _avoidList),
-        ),
-        _QuickVerdictChip(
-          label: '心愿想去',
-          icon: Icons.bookmark_rounded,
-          selected: isWish,
-          bgColor: AppColors.wishlistBg,
-          fgColor: AppColors.wishlistFg,
-          onTap: () => onSelectVerdicts(isWish ? const {} : _wishList),
-        ),
-      ],
-    );
-  }
-}
-
-class _QuickVerdictChip extends StatelessWidget {
-  const _QuickVerdictChip({
-    required this.label,
-    required this.selected,
-    required this.bgColor,
-    required this.fgColor,
-    required this.onTap,
-    this.icon,
-  });
-
-  final String label;
-  final IconData? icon;
-  final bool selected;
-  final Color bgColor;
-  final Color fgColor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-          decoration: BoxDecoration(
-            color: selected ? bgColor : AppColors.surfaceSoft,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: selected ? fgColor.withValues(alpha: 0.45) : Colors.transparent,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                Icon(
-                  icon,
-                  size: 13,
-                  color: selected ? fgColor : AppColors.textSecondary,
-                ),
-                const SizedBox(width: 4),
-              ],
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected ? fgColor : AppColors.textSecondary,
                 ),
               ),
             ],

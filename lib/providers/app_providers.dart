@@ -7,6 +7,7 @@ import '../core/utils/media_storage_service.dart';
 import '../data/models/category_model.dart';
 import '../data/models/review_model.dart';
 import '../data/models/shop_model.dart';
+import '../data/models/wishlist_model.dart';
 import '../data/repositories/review_repository.dart';
 
 /// 底部依赖注入（启动时通过 ProviderScope overrides 注入，便于测试替换）
@@ -64,14 +65,6 @@ class ReviewFilterNotifier extends Notifier<ReviewFilter> {
 
   void setQuery(String query) {
     state = state.copyWith(query: query);
-  }
-
-  void toggleDraftsOnly(bool draftsOnly) {
-    state = state.copyWith(draftsOnly: draftsOnly);
-  }
-
-  void setQuickVerdictSet(Set<ReviewVerdict> verdicts) {
-    state = state.copyWith(verdicts: verdicts, draftsOnly: false);
   }
 
   void resetAdvanced() {
@@ -165,11 +158,42 @@ final reviewsProvider = FutureProvider<List<ReviewModel>>((ref) async {
   return repo.getReviews(filter: filter);
 });
 
+/// 草稿箱列表（仅按关键词搜索）
+final draftsProvider =
+    FutureProvider.family<List<ReviewModel>, String>((ref, query) async {
+  ref.watch(dataRevisionProvider);
+  final repo = ref.watch(reviewRepositoryProvider);
+  return repo.getDrafts(query: query);
+});
+
 /// 草稿数量
 final draftCountProvider = FutureProvider<int>((ref) async {
   ref.watch(dataRevisionProvider);
   final repo = ref.watch(reviewRepositoryProvider);
   return repo.getDraftCount();
+});
+
+/// 心愿单列表
+typedef WishlistQuery = ({bool completed, WishlistType? type, String query});
+
+final wishlistItemsProvider =
+    FutureProvider.family<List<WishlistItemModel>, WishlistQuery>(
+        (ref, params) async {
+  ref.watch(dataRevisionProvider);
+  final repo = ref.watch(reviewRepositoryProvider);
+  return repo.getWishlistItems(
+    completed: params.completed,
+    type: params.type,
+    query: params.query,
+  );
+});
+
+/// 心愿单待实现 / 已实现数量
+final wishlistCountsProvider =
+    FutureProvider<({int pending, int completed})>((ref) async {
+  ref.watch(dataRevisionProvider);
+  final repo = ref.watch(reviewRepositoryProvider);
+  return repo.getWishlistCounts();
 });
 
 /// 单条点评详情

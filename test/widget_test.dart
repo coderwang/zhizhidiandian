@@ -111,9 +111,8 @@ void main() {
     await tester.tap(find.text('完成并保存'));
     await tester.pumpAndSettle();
 
-    // 3. 回到首页并验证快捷红黑榜胶囊与卡片
-    expect(find.text('红榜推荐'), findsOneWidget);
-    expect(find.text('拔草避雷'), findsOneWidget);
+    // 3. 回到首页并验证快捷态度栏已移除且点评卡片正常展示
+    expect(find.text('全部态度'), findsNothing);
     expect(find.text('开心果巴斯克蛋糕'), findsOneWidget);
     expect(find.text('微风甜品屋'), findsOneWidget);
     expect(find.text('¥12345...'), findsOneWidget);
@@ -156,5 +155,212 @@ void main() {
     expect(find.text('导出备份'), findsOneWidget);
     expect(find.text('导入还原'), findsOneWidget);
     expect(find.text('隐私应用锁'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Drafts redesign flow: permanent button, empty state, search-only, direct edit, and linked-review dialogs',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          mediaStorageProvider.overrideWithValue(
+            MediaStorageService(rootDirOverride: tempDir),
+          ),
+        ],
+        child: const ZhizhidiandianApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. 筛选面板中已移除「只看草稿箱」
+    await tester.tap(find.byTooltip('筛选与排序'));
+    await tester.pumpAndSettle();
+    expect(find.text('只看草稿箱'), findsNothing);
+    await tester.tap(find.text('应用筛选'));
+    await tester.pumpAndSettle();
+
+    // 2. 无草稿时顶部草稿箱按钮依然常驻，点进去显示空态且无任何筛选项或分类
+    expect(find.text('草稿箱'), findsOneWidget);
+    await tester.tap(find.text('草稿箱'));
+    await tester.pumpAndSettle();
+    expect(find.text('草稿箱还是空的'), findsOneWidget);
+    expect(find.text('美食探店'), findsNothing);
+    expect(find.byTooltip('筛选与排序'), findsNothing);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+
+    // 3. 创建一条正式发布的点评
+    await tester.tap(find.text('记一笔'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, '具体商品 / 体验项目 *'),
+      '生椰拿铁',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, '店铺 / 品牌名称'),
+      '白日梦咖啡',
+    );
+    await tester.tap(find.text('完成并保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('生椰拿铁'), findsOneWidget);
+
+    // 4. 进入点评详情 -> 点编辑 -> 修改并「存草稿」-> 原点评不消失且关联草稿生成
+    await tester.tap(find.text('生椰拿铁'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('编辑'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, '具体商品 / 体验项目 *'),
+      '生椰拿铁（少冰版）',
+    );
+    await tester.tap(find.text('存草稿').first);
+    await tester.pumpAndSettle();
+
+    // 原详情页仍展示原点评「生椰拿铁」
+    expect(find.text('生椰拿铁'), findsOneWidget);
+
+    // 5. 再次点击详情页编辑按钮 -> 弹窗让用户选择「继续编辑」或「放弃原有编辑，重新编辑」
+    await tester.tap(find.byTooltip('编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('发现未发布的编辑草稿'), findsOneWidget);
+    expect(find.text('继续编辑'), findsOneWidget);
+    expect(find.text('放弃原有编辑，重新编辑'), findsOneWidget);
+
+    // 选择「继续编辑」进入草稿编辑页，直接返回后去草稿箱验证直达编辑页
+    await tester.tap(find.text('继续编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('编辑草稿'), findsOneWidget);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+
+    // 6. 首页顶部显示「草稿 1」，进入草稿箱，点击草稿直接进入编辑页（无预览页）
+    expect(find.text('草稿 1'), findsOneWidget);
+    await tester.tap(find.text('草稿 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('生椰拿铁（少冰版）'), findsOneWidget);
+    expect(find.text('关联原点评'), findsOneWidget);
+
+    await tester.tap(find.text('生椰拿铁（少冰版）'));
+    await tester.pumpAndSettle();
+    expect(find.text('编辑草稿'), findsOneWidget);
+
+    // 7. 点击「发布点评」-> 弹窗选择「覆盖原点评」还是「作为新点评发布」
+    await tester.tap(find.text('发布点评'));
+    await tester.pumpAndSettle();
+    expect(find.text('如何发布这条草稿？'), findsOneWidget);
+    expect(find.text('覆盖原点评'), findsOneWidget);
+    expect(find.text('作为新点评发布'), findsOneWidget);
+
+    // 选择「覆盖原点评」-> 草稿清空，首页更新为新标题且仍为 1 条点评
+    await tester.tap(find.text('覆盖原点评'));
+    await tester.pumpAndSettle();
+    expect(find.text('草稿箱还是空的'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(find.text('草稿箱'), findsOneWidget);
+    expect(find.text('生椰拿铁（少冰版）'), findsOneWidget);
+    expect(find.text('生椰拿铁'), findsNothing);
+
+    // 等待顶部提示 Toast 自动消失，避免测试结束时残留计时器
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets(
+      'Wishlist tab flow: create place/item wishes, convert to review, view linked review, and delete completed wish',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          mediaStorageProvider.overrideWithValue(
+            MediaStorageService(rootDirOverride: tempDir),
+          ),
+        ],
+        child: const ZhizhidiandianApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. 底部导航存在「心愿单」Tab，切换到心愿单展示空态
+    expect(find.text('心愿单'), findsOneWidget);
+    await tester.tap(find.text('心愿单'));
+    await tester.pumpAndSettle();
+    expect(find.text('心愿单还是空的'), findsOneWidget);
+
+    // 2. 点击「记心愿」创建一条「想去的地方」心愿
+    await tester.tap(find.text('记心愿'));
+    await tester.pumpAndSettle();
+    expect(find.text('记一个小心愿'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, '想去哪里 / 想吃什么 *'),
+      '山野茶社·桂花冷萃',
+    );
+    await tester.tap(find.text('超想去'));
+    await tester.pump();
+    await tester.enterText(
+      find.widgetWithText(TextField, '店铺 / 场馆名称'),
+      '山野茶社',
+    );
+    await tester.tap(find.text('保存心愿'));
+    await tester.pumpAndSettle();
+
+    // 列表展示待实现心愿与优先级标签
+    expect(find.text('山野茶社·桂花冷萃'), findsOneWidget);
+    expect(find.text('超想去'), findsOneWidget);
+    expect(find.text('待实现 (1)'), findsOneWidget);
+
+    // 3. 点击「完成打卡」-> 选择「去写一条点评」-> 自动预填并发布
+    await tester.tap(find.text('完成打卡'));
+    await tester.pumpAndSettle();
+    expect(find.text('完成这条心愿啦？'), findsOneWidget);
+    await tester.tap(find.text('去写一条点评'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('写一条新点评'), findsOneWidget);
+    expect(find.text('山野茶社·桂花冷萃'), findsOneWidget);
+    await tester.tap(find.text('完成并保存'));
+    await tester.pumpAndSettle();
+
+    // 4. 回到心愿单：待实现为 0，切到「已实现 (1)」可查看关联点评并支持删除心愿
+    expect(find.text('待实现 (0)'), findsOneWidget);
+    expect(find.text('已实现 (1)'), findsOneWidget);
+    await tester.tap(find.text('已实现 (1)'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('山野茶社·桂花冷萃'), findsOneWidget);
+    expect(find.text('查看点评'), findsOneWidget);
+    expect(find.text('清空已实现'), findsOneWidget);
+
+    // 删除该已实现心愿，确认不会影响点评簿里已发布的点评
+    await tester.tap(find.byTooltip('删除心愿'));
+    await tester.pumpAndSettle();
+    expect(find.text('删除这条心愿？'), findsOneWidget);
+    await tester.tap(find.text('确认删除'));
+    await tester.pumpAndSettle();
+    expect(find.text('还没有已实现的心愿'), findsOneWidget);
+
+    // 切回「点评簿」确认刚发布的点评完好保留
+    await tester.tap(find.text('点评簿'));
+    await tester.pumpAndSettle();
+    expect(find.text('山野茶社·桂花冷萃'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
   });
 }

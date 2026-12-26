@@ -62,6 +62,15 @@ class AppFormatters {
     return DateFormat('yyyy年M月d日').format(dt);
   }
 
+  static String formatMonthDayTime(int millis) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(millis);
+    final now = DateTime.now();
+    if (dt.year == now.year) {
+      return DateFormat('M月d日 HH:mm').format(dt);
+    }
+    return DateFormat('yyyy年M月d日 HH:mm').format(dt);
+  }
+
   static String formatBytes(int bytes) {
     if (bytes < 1024) return '$bytes B';
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';

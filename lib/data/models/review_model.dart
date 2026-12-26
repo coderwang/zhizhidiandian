@@ -4,7 +4,7 @@ import '../../core/theme/app_colors.dart';
 import 'category_model.dart';
 import 'shop_model.dart';
 
-/// 点评态度结论标签（覆盖从惊艳封神到拔草避雷、心愿清单的常见体验）
+/// 点评态度结论标签（覆盖从惊艳封神到拔草避雷的常见体验）
 enum ReviewVerdict {
   amazing(
     key: 'amazing',
@@ -69,14 +69,6 @@ enum ReviewVerdict {
     bgColor: AppColors.complaintBg,
     fgColor: AppColors.complaintFg,
     icon: Icons.flash_off_rounded,
-  ),
-  wishlist(
-    key: 'wishlist',
-    label: '心愿想去',
-    shortLabel: '想去',
-    bgColor: AppColors.wishlistBg,
-    fgColor: AppColors.wishlistFg,
-    icon: Icons.bookmark_rounded,
   );
 
   const ReviewVerdict({
@@ -187,6 +179,7 @@ class ReviewModel {
     this.subScores = const {},
     this.note = '',
     this.isDraft = false,
+    this.sourceReviewId,
     required this.visitedAt,
     required this.createdAt,
     required this.updatedAt,
@@ -208,6 +201,7 @@ class ReviewModel {
   final Map<String, double> subScores;
   final String note;
   final bool isDraft;
+  final String? sourceReviewId;
   final int visitedAt;
   final int createdAt;
   final int updatedAt;
@@ -232,6 +226,8 @@ class ReviewModel {
     Map<String, double>? subScores,
     String? note,
     bool? isDraft,
+    String? sourceReviewId,
+    bool clearSourceReviewId = false,
     int? visitedAt,
     int? createdAt,
     int? updatedAt,
@@ -253,6 +249,8 @@ class ReviewModel {
       subScores: subScores ?? this.subScores,
       note: note ?? this.note,
       isDraft: isDraft ?? this.isDraft,
+      sourceReviewId:
+          clearSourceReviewId ? null : (sourceReviewId ?? this.sourceReviewId),
       visitedAt: visitedAt ?? this.visitedAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -277,6 +275,7 @@ class ReviewModel {
       'sub_scores_json': jsonEncode(subScores),
       'note': note,
       'is_draft': isDraft ? 1 : 0,
+      'source_review_id': sourceReviewId,
       'visited_at': visitedAt,
       'created_at': createdAt,
       'updated_at': updatedAt,
@@ -316,6 +315,7 @@ class ReviewModel {
       subScores: subScoresMap,
       note: map['note'] as String? ?? '',
       isDraft: ((map['is_draft'] as num?)?.toInt() ?? 0) == 1,
+      sourceReviewId: map['source_review_id'] as String?,
       visitedAt: (map['visited_at'] as num?)?.toInt() ?? 0,
       createdAt: (map['created_at'] as num?)?.toInt() ?? 0,
       updatedAt: (map['updated_at'] as num?)?.toInt() ?? 0,
@@ -346,7 +346,6 @@ class ReviewFilter {
     this.minRating,
     this.maxPrice,
     this.area = '',
-    this.draftsOnly = false,
     this.sortBy = ReviewSortBy.latest,
   });
 
@@ -356,7 +355,6 @@ class ReviewFilter {
   final double? minRating;
   final double? maxPrice;
   final String area;
-  final bool draftsOnly;
   final ReviewSortBy sortBy;
 
   bool get hasAdvancedFilter =>
@@ -364,7 +362,6 @@ class ReviewFilter {
       minRating != null ||
       maxPrice != null ||
       area.trim().isNotEmpty ||
-      draftsOnly ||
       sortBy != ReviewSortBy.latest;
 
   ReviewFilter copyWith({
@@ -377,7 +374,6 @@ class ReviewFilter {
     double? maxPrice,
     bool clearMaxPrice = false,
     String? area,
-    bool? draftsOnly,
     ReviewSortBy? sortBy,
   }) {
     return ReviewFilter(
@@ -387,7 +383,6 @@ class ReviewFilter {
       minRating: clearMinRating ? null : (minRating ?? this.minRating),
       maxPrice: clearMaxPrice ? null : (maxPrice ?? this.maxPrice),
       area: area ?? this.area,
-      draftsOnly: draftsOnly ?? this.draftsOnly,
       sortBy: sortBy ?? this.sortBy,
     );
   }

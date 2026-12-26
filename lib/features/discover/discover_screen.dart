@@ -434,7 +434,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        '红黑榜与心愿单',
+                        '态度分布（红黑榜）',
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
