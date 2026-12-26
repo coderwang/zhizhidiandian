@@ -55,9 +55,11 @@ class CategoryIconCatalog {
 
   static const Map<String, IconData> icons = {
     'restaurant': Icons.restaurant_rounded,
+    'takeout_dining': Icons.takeout_dining_rounded,
     'local_cafe': Icons.local_cafe_rounded,
     'icecream': Icons.icecream_rounded,
     'shopping_bag': Icons.shopping_bag_rounded,
+    'checkroom': Icons.checkroom_rounded,
     'park': Icons.park_rounded,
     'bakery': Icons.bakery_dining_rounded,
     'ramen': Icons.ramen_dining_rounded,

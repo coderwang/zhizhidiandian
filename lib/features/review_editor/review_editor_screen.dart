@@ -379,7 +379,7 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
           ? null
           : double.tryParse(_priceCtrl.text.trim());
 
-      // 只保存当前分类包含或已填写的子维度评分
+      // 仅保存当前所属分类包含的子维度评分，切换分类时自动清理旧分类维度
       final activeCat = categories.where((c) => c.id == categoryId).firstOrNull;
       final cleanSubScores = <String, double>{};
       if (activeCat != null) {
@@ -388,10 +388,6 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
             cleanSubScores[dim] = _subScores[dim]!;
           }
         }
-      }
-      // 保留已有自定义子维度
-      for (final entry in _subScores.entries) {
-        cleanSubScores.putIfAbsent(entry.key, () => entry.value);
       }
 
       final resolvedShopName = shopName.isEmpty ? '未命名店铺' : shopName;
@@ -789,9 +785,9 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                   ),
                 const SizedBox(height: 16),
 
-                // 综合评分（0.5 星步进）
+                // 综合评分（0 ~ 5 分，0.5 星步进）
                 const Text(
-                  '综合评分（可左右滑动或点击选择 0.5 星）',
+                  '综合评分（可左右滑动或点击选择，支持 0 ~ 5 分）',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -1361,11 +1357,17 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                     _SectionHeading(
                       icon: Icons.bar_chart_rounded,
                       title: '「${activeCategory.name}」分项评分',
-                      subtitle: '轻滑即可为当前分类的细分维度打分',
+                      subtitle: '轻滑即可打分，最左为未评，向右依次为 0.0 ~ 5.0 分',
                     ),
                     const SizedBox(height: 10),
                     ...activeCategory.subDimensions.map((dim) {
                       final val = _subScores[dim];
+                      // 0 = 未评，1 = 0.0 分，2 = 0.5 分 ... 11 = 5.0 分
+                      final sliderStep = val == null
+                          ? 0.0
+                          : ((val * 2).round().clamp(0, 10) + 1).toDouble();
+                      final displayLabel =
+                          val == null ? '未评' : val.toStringAsFixed(1);
                       return Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Row(
@@ -1383,17 +1385,19 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                             ),
                             Expanded(
                               child: Slider(
-                                value: val ?? 0,
+                                value: sliderStep,
                                 min: 0,
-                                max: 5,
-                                divisions: 10,
+                                max: 11,
+                                divisions: 11,
+                                label: displayLabel,
                                 activeColor: activeCategory.color,
                                 onChanged: (v) {
+                                  final step = v.round();
                                   setState(() {
-                                    if (v == 0) {
+                                    if (step <= 0) {
                                       _subScores.remove(dim);
                                     } else {
-                                      _subScores[dim] = v;
+                                      _subScores[dim] = (step - 1) * 0.5;
                                     }
                                   });
                                 },
@@ -1402,7 +1406,7 @@ class _ReviewEditorScreenState extends ConsumerState<ReviewEditorScreen> {
                             SizedBox(
                               width: 44,
                               child: Text(
-                                val == null ? '未评' : val.toStringAsFixed(1),
+                                displayLabel,
                                 textAlign: TextAlign.end,
                                 style: TextStyle(
                                   fontSize: 13,

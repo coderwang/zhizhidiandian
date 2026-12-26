@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zhizhidiandian/core/utils/price_input_formatter.dart';
 import 'package:zhizhidiandian/core/widgets/gentle_overlays.dart';
 import 'package:zhizhidiandian/core/widgets/gentle_toast.dart';
+import 'package:zhizhidiandian/core/widgets/gentle_widgets.dart';
 import 'package:zhizhidiandian/data/models/review_model.dart';
 
 void main() {
@@ -122,6 +123,59 @@ void main() {
       expect(ReviewVerdict.fromKey('overpriced'), ReviewVerdict.overpriced);
       expect(ReviewVerdict.fromKey('avoid'), ReviewVerdict.avoid);
       expect(ReviewVerdict.fromKey('unknown_key'), ReviewVerdict.worthTrying);
+    });
+
+    testWidgets('HalfStarRatingPicker supports 0.0 via button, re-tapping 0.5, and dragging left',
+        (tester) async {
+      double rating = 4.0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (ctx, setState) {
+              return Scaffold(
+                body: Center(
+                  child: HalfStarRatingPicker(
+                    rating: rating,
+                    onChanged: (v) => setState(() => rating = v),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      expect(find.text('4.0 分'), findsOneWidget);
+      expect(find.text('0分'), findsOneWidget);
+
+      // 一键置 0 分
+      await tester.tap(find.text('0分'));
+      await tester.pumpAndSettle();
+      expect(rating, 0.0);
+      expect(find.text('0.0 分'), findsOneWidget);
+      expect(find.text('0分'), findsNothing);
+
+      // 点击第一颗星左半边变为 0.5 分，再点一次切回 0.0 分
+      final starsBox = find.byType(GestureDetector).first;
+      await tester.tapAt(tester.getTopLeft(starsBox) + const Offset(10, 15));
+      await tester.pumpAndSettle();
+      expect(rating, 0.5);
+
+      await tester.tapAt(tester.getTopLeft(starsBox) + const Offset(10, 15));
+      await tester.pumpAndSettle();
+      expect(rating, 0.0);
+
+      // 点击高分后再向左拖到最左侧边缘回到 0.0 分
+      await tester.tapAt(tester.getTopLeft(starsBox) + const Offset(120, 15));
+      await tester.pumpAndSettle();
+      expect(rating, greaterThan(0.5));
+
+      await tester.dragFrom(
+        tester.getTopLeft(starsBox) + const Offset(120, 15),
+        const Offset(-130, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(rating, 0.0);
     });
   });
 }

@@ -58,29 +58,43 @@ class ReviewRepository {
         .toList();
 
     if (id != null) {
-      final existing = await _db.query(
-        'categories',
-        where: 'id = ?',
-        whereArgs: [id],
-        limit: 1,
-      );
-      if (existing.isNotEmpty) {
+      final updated = await _db.transaction<CategoryModel?>((txn) async {
+        final existing = await txn.query(
+          'categories',
+          where: 'id = ?',
+          whereArgs: [id],
+          limit: 1,
+        );
+        if (existing.isEmpty) return null;
+
         final old = CategoryModel.fromMap(existing.first);
-        final updated = old.copyWith(
+        final next = old.copyWith(
           name: cleanName,
           iconKey: iconKey,
           colorValue: colorValue,
           subDimensions: cleanDims,
           sortOrder: sortOrder ?? old.sortOrder,
         );
-        await _db.update(
+        await txn.update(
           'categories',
-          updated.toMap(),
+          next.toMap(),
           where: 'id = ?',
           whereArgs: [id],
         );
-        return updated;
-      }
+
+        final allowedDims = cleanDims.toSet();
+        final hasRemovedDimension =
+            old.subDimensions.any((d) => !allowedDims.contains(d));
+        if (hasRemovedDimension) {
+          await _pruneReviewSubScoresInTxn(
+            txn,
+            categoryId: id,
+            allowedDimensions: allowedDims,
+          );
+        }
+        return next;
+      });
+      if (updated != null) return updated;
     }
 
     final existingCats = await getCategories();
@@ -102,6 +116,48 @@ class ReviewRepository {
     return created;
   }
 
+  /// 清理指定分类下点评中已不存在于 [allowedDimensions] 的子维度评分
+  Future<void> _pruneReviewSubScoresInTxn(
+    Transaction txn, {
+    required String categoryId,
+    required Set<String> allowedDimensions,
+  }) async {
+    final rows = await txn.query(
+      'reviews',
+      columns: ['id', 'sub_scores_json'],
+      where: 'category_id = ?',
+      whereArgs: [categoryId],
+    );
+    for (final row in rows) {
+      final raw = row['sub_scores_json'] as String? ?? '{}';
+      if (raw.isEmpty || raw == '{}') continue;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) continue;
+
+      final filtered = <String, double>{};
+      var changed = false;
+      for (final entry in decoded.entries) {
+        final key = entry.key.toString();
+        if (allowedDimensions.contains(key)) {
+          final val = entry.value;
+          if (val is num) {
+            filtered[key] = val.toDouble();
+          }
+        } else {
+          changed = true;
+        }
+      }
+      if (changed) {
+        await txn.update(
+          'reviews',
+          {'sub_scores_json': jsonEncode(filtered)},
+          where: 'id = ?',
+          whereArgs: [row['id']],
+        );
+      }
+    }
+  }
+
   Future<void> reorderCategories(List<CategoryModel> ordered) async {
     final batch = _db.batch();
     for (var i = 0; i < ordered.length; i++) {
@@ -115,7 +171,7 @@ class ReviewRepository {
     await batch.commit(noResult: true);
   }
 
-  /// 删除分类；如果分类下有点评，自动迁移至 fallbackCategoryId
+  /// 删除分类；如果分类下有点评，自动迁移至 fallbackCategoryId 并同步清理不匹配的子维度评分
   Future<void> deleteCategory(
     String categoryId, {
     String? fallbackCategoryId,
@@ -130,6 +186,22 @@ class ReviewRepository {
         if (fallbackCategoryId == null || fallbackCategoryId == categoryId) {
           throw StateError('该分类下仍有 $count 条点评，请先选择迁移目标分类');
         }
+        final fallbackRows = await txn.query(
+          'categories',
+          where: 'id = ?',
+          whereArgs: [fallbackCategoryId],
+          limit: 1,
+        );
+        if (fallbackRows.isEmpty) {
+          throw StateError('目标分类不存在');
+        }
+        final fallbackDims =
+            CategoryModel.fromMap(fallbackRows.first).subDimensions.toSet();
+        await _pruneReviewSubScoresInTxn(
+          txn,
+          categoryId: categoryId,
+          allowedDimensions: fallbackDims,
+        );
         await txn.update(
           'reviews',
           {'category_id': fallbackCategoryId},

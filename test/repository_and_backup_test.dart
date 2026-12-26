@@ -35,12 +35,14 @@ void main() {
       }
     });
 
-    test('seeds 6 default categories and supports CRUD + safe deletion migration',
+    test('seeds 8 default categories and supports CRUD + safe deletion migration',
         () async {
       final defaults = await repo.getCategories();
-      expect(defaults.length, 6);
+      expect(defaults.length, 8);
       expect(defaults.first.name, '美食探店');
       expect(defaults.any((c) => c.name == '咖啡茶饮'), isFalse);
+      expect(defaults.any((c) => c.name == '品质外卖'), isTrue);
+      expect(defaults.any((c) => c.name == '时尚穿搭'), isTrue);
       expect(defaults.any((c) => c.name == '大额消费'), isTrue);
       expect(defaults.any((c) => c.name == '旅游景点'), isTrue);
 
@@ -105,6 +107,85 @@ void main() {
       final migrated = await repo.getReviewById(review.id);
       expect(migrated, isNotNull);
       expect(migrated!.categoryId, defaults.first.id);
+    });
+
+    test('prunes removed sub-dimensions from existing reviews and drafts on category update/delete',
+        () async {
+      final cats = await repo.getCategories();
+      final foodCat = cats.firstWhere((c) => c.name == '美食探店');
+      final fashionCat = cats.firstWhere((c) => c.name == '时尚穿搭');
+
+      // 美食探店默认维度：['口味', '环境', '服务', '性价比']
+      // 时尚穿搭默认维度：['版型剪裁', '面料舒适', '百搭度', '性价比']
+      final publishedFood = await repo.saveReview(
+        categoryId: foodCat.id,
+        shopName: '小满面馆',
+        productName: '招牌拌面',
+        rating: 4.5,
+        verdict: ReviewVerdict.mustBuyAgain,
+        subScores: {'口味': 5.0, '环境': 4.0, '性价比': 4.5},
+      );
+      final draftFood = await repo.saveReview(
+        categoryId: foodCat.id,
+        shopName: '小满面馆',
+        productName: '卤蛋',
+        rating: 4.0,
+        verdict: ReviewVerdict.worthTrying,
+        subScores: {'环境': 3.5, '性价比': 4.0},
+        isDraft: true,
+      );
+      final publishedFashion = await repo.saveReview(
+        categoryId: fashionCat.id,
+        shopName: '某买手店',
+        productName: '羊毛开衫',
+        rating: 4.5,
+        verdict: ReviewVerdict.worthTrying,
+        subScores: {'版型剪裁': 4.5, '性价比': 4.0},
+      );
+
+      // 删除美食探店的「环境」和「性价比」维度
+      await repo.saveCategory(
+        id: foodCat.id,
+        name: foodCat.name,
+        iconKey: foodCat.iconKey,
+        colorValue: foodCat.colorValue,
+        subDimensions: const ['口味', '服务'],
+        sortOrder: foodCat.sortOrder,
+      );
+
+      final refreshedFood = await repo.getReviewById(publishedFood.id);
+      expect(refreshedFood!.subScores, {'口味': 5.0});
+
+      final refreshedDraft = await repo.getReviewById(draftFood.id);
+      expect(refreshedDraft!.subScores, isEmpty);
+
+      // 其他分类中同名维度「性价比」不受影响
+      final refreshedFashion = await repo.getReviewById(publishedFashion.id);
+      expect(refreshedFashion!.subScores, {'版型剪裁': 4.5, '性价比': 4.0});
+
+      // 删除自定义分类并迁移到时尚穿搭时，仅保留目标分类支持的同名维度
+      final customCat = await repo.saveCategory(
+        name: '买手杂货',
+        iconKey: 'shopping',
+        colorValue: 0xFF7CA7D9,
+        subDimensions: const ['设计感', '性价比'],
+      );
+      final customReview = await repo.saveReview(
+        categoryId: customCat.id,
+        shopName: '生活杂货铺',
+        productName: '帆布托特包',
+        rating: 4.5,
+        verdict: ReviewVerdict.worthTrying,
+        subScores: {'设计感': 5.0, '性价比': 4.0},
+      );
+
+      await repo.deleteCategory(
+        customCat.id,
+        fallbackCategoryId: fashionCat.id,
+      );
+      final migratedCustom = await repo.getReviewById(customReview.id);
+      expect(migratedCustom!.categoryId, fashionCat.id);
+      expect(migratedCustom.subScores, {'性价比': 4.0});
     });
 
     test('reuses same shop across reviews and filters across all dimensions',
@@ -252,7 +333,7 @@ void main() {
       );
 
       final result = await backupService2.importBackupZip(zipFile);
-      expect(result.categoriesCount, 6);
+      expect(result.categoriesCount, 8);
       expect(result.shopsCount, 1);
       expect(result.reviewsCount, 1);
       expect(result.imagesCount, 1);

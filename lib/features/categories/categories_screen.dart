@@ -637,6 +637,35 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
                   )
                   .toList(),
             ),
+            if (widget.existing != null &&
+                widget.existing!.subDimensions
+                    .any((d) => !_dimensions.contains(d))) ...[
+              const SizedBox(height: 6),
+              const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(top: 1.5),
+                    child: Icon(
+                      Icons.info_outline_rounded,
+                      size: 14,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      '保存后，已移除的维度评分也会从该分类下的点评中同步删除',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 8),
             Row(
               children: [

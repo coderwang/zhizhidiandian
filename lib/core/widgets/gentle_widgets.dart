@@ -145,7 +145,7 @@ class StarRatingDisplay extends StatelessWidget {
   }
 }
 
-/// 交互式 0.5 分精细打分条（带轻震动反馈）
+/// 交互式 0.5 分精细打分条（支持 0 ~ 5 分，带轻震动反馈）
 class HalfStarRatingPicker extends StatelessWidget {
   const HalfStarRatingPicker({
     super.key,
@@ -158,28 +158,52 @@ class HalfStarRatingPicker extends StatelessWidget {
   final ValueChanged<double> onChanged;
   final double starSize;
 
-  void _updateFromLocalX(double dx, double totalWidth) {
-    final ratio = (dx / totalWidth).clamp(0.0, 1.0);
-    final raw = (ratio * 10).ceil() / 2.0;
-    final clamped = raw.clamp(0.5, 5.0);
-    if (clamped != rating) {
+  void _emit(double next) {
+    if (next != rating) {
       HapticFeedback.selectionClick();
-      onChanged(clamped);
+      onChanged(next);
     }
+  }
+
+  void _updateFromLocalX(
+    double dx,
+    double totalWidth, {
+    required bool isTap,
+  }) {
+    if (dx <= 6) {
+      _emit(0.0);
+      return;
+    }
+    final ratio = (dx / totalWidth).clamp(0.0, 1.0);
+    final raw = ((ratio * 10).ceil() / 2.0).clamp(0.5, 5.0);
+    if (isTap && raw == 0.5 && rating == 0.5) {
+      _emit(0.0);
+      return;
+    }
+    _emit(raw);
   }
 
   @override
   Widget build(BuildContext context) {
     final totalWidth = starSize * 5 + 16;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    final isZero = rating <= 0;
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 10,
+      runSpacing: 8,
       children: [
         GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTapDown: (details) =>
-              _updateFromLocalX(details.localPosition.dx, totalWidth),
-          onHorizontalDragUpdate: (details) =>
-              _updateFromLocalX(details.localPosition.dx, totalWidth),
+          onTapDown: (details) => _updateFromLocalX(
+            details.localPosition.dx,
+            totalWidth,
+            isTap: true,
+          ),
+          onHorizontalDragUpdate: (details) => _updateFromLocalX(
+            details.localPosition.dx,
+            totalWidth,
+            isTap: false,
+          ),
           child: SizedBox(
             width: totalWidth,
             child: Row(
@@ -203,22 +227,42 @@ class HalfStarRatingPicker extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 12),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
-            color: AppColors.starBg,
+            color: isZero ? AppColors.surfaceSoft : AppColors.starBg,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
             '${rating.toStringAsFixed(1)} 分',
-            style: const TextStyle(
-              color: Color(0xFFB5722B),
+            style: TextStyle(
+              color: isZero ? AppColors.textSecondary : const Color(0xFFB5722B),
               fontSize: 14,
               fontWeight: FontWeight.w700,
             ),
           ),
         ),
+        if (!isZero)
+          InkWell(
+            onTap: () => _emit(0.0),
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceSoft,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: const Text(
+                '0分',
+                style: TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

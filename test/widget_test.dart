@@ -8,6 +8,7 @@ import 'package:zhizhidiandian/app.dart';
 import 'package:zhizhidiandian/core/database/app_database.dart';
 import 'package:zhizhidiandian/core/utils/media_storage_service.dart';
 import 'package:zhizhidiandian/core/widgets/gentle_toast.dart';
+import 'package:zhizhidiandian/data/repositories/review_repository.dart';
 import 'package:zhizhidiandian/providers/app_providers.dart';
 
 void main() {
@@ -521,6 +522,98 @@ void main() {
     await tester.tap(detailItem);
     await tester.pumpAndSettle();
     expect(find.text('南风甜品社'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('ReviewEditorScreen supports 0.0 overall rating and 0.0 sub-dimension score between unrated and 0.5',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          mediaStorageProvider.overrideWithValue(
+            MediaStorageService(rootDirOverride: tempDir),
+          ),
+        ],
+        child: const ZhizhidiandianApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 打开写点评页
+    await tester.tap(find.text('记一笔'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, '具体商品 / 体验项目 *'),
+      '难吃拌面',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, '店铺 / 品牌名称'),
+      '踩雷小馆',
+    );
+
+    // 综合评分点「0分」按钮设为 0.0 分
+    expect(find.text('0分'), findsOneWidget);
+    await tester.tap(find.text('0分'));
+    await tester.pumpAndSettle();
+    expect(find.text('0.0 分'), findsOneWidget);
+    expect(find.text('0分'), findsNothing);
+
+    // 滚动到分项评分区域，验证滑块支持 未评(0) -> 0.0(1) -> 0.5(2) ... -> 5.0(11)
+    final scrollable = find
+        .byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        )
+        .last;
+    await tester.scrollUntilVisible(
+      find.text('「美食探店」分项评分'),
+      300,
+      scrollable: scrollable,
+    );
+    await tester.pumpAndSettle();
+
+    final sliders = find.byType(Slider);
+    expect(sliders, findsNWidgets(4));
+    final firstSlider = tester.widget<Slider>(sliders.first);
+    expect(firstSlider.min, 0);
+    expect(firstSlider.max, 11);
+    expect(firstSlider.divisions, 11);
+    expect(firstSlider.value, 0); // 初始为未评
+
+    // 模拟选到第 1 档（0.0 分）与第 2 档（0.5 分）
+    firstSlider.onChanged!(1);
+    await tester.pumpAndSettle();
+    expect(find.text('0.0'), findsOneWidget);
+
+    final secondSlider = tester.widget<Slider>(sliders.at(1));
+    secondSlider.onChanged!(2);
+    await tester.pumpAndSettle();
+    expect(find.text('0.5'), findsOneWidget);
+
+    // 保存并校验数据库与详情页
+    await tester.tap(find.text('完成并保存'));
+    await tester.pumpAndSettle();
+
+    final repo = ReviewRepository(db);
+    final saved = await repo.getReviews();
+    expect(saved.length, 1);
+    expect(saved.first.rating, 0.0);
+    expect(saved.first.subScores, {'口味': 0.0, '环境': 0.5});
+
+    // 进入详情页确认 0.0 分与分项 0.0 / 0.5 正常展示
+    await tester.tap(find.text('难吃拌面'));
+    await tester.pumpAndSettle();
+    expect(find.text('分项维度评分'), findsOneWidget);
+    expect(find.text('0.0'), findsAtLeastNWidgets(2));
+    expect(find.text('0.5'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 3));
   });
